@@ -1,5 +1,11 @@
 #include <immintrin.h>
+#include "DAIE.h"
+#if __has_include(<sleef.h>)
 #include <sleef.h>
+#define HAVE_SLEEF 1
+#else
+#define HAVE_SLEEF 0
+#endif
 
 #include <math.h>
 #include <stdint.h>
@@ -44,61 +50,23 @@ static inline uint32_t ulp_diff_f32(float a, float b) {
     return (ua > ub) ? (ua - ub) : (ub - ua);
 }
 
-static inline __m512 vector_log2_poly9(__m512 x) {
-    const __m512 coeff[10] = {
-        _mm512_set1_ps(1.3594000154190264f),
-        _mm512_set1_ps(-0.6160353757739487f),
-        _mm512_set1_ps(0.3686525834440733f),
-        _mm512_set1_ps(-0.2472276045149815f),
-        _mm512_set1_ps(0.1765999435497796f),
-        _mm512_set1_ps(-0.13124038473197766f),
-        _mm512_set1_ps(0.09822035750251756f),
-        _mm512_set1_ps(-0.0759934909001144f),
-        _mm512_set1_ps(0.0772823219116113f),
-        _mm512_set1_ps(-0.06367561761297534f),
-    };
-
-    __m512i xi = _mm512_castps_si512(x);
-
-    __m512i exp_mask = _mm512_set1_epi32(0x7F800000);
-    __m512i exp_i = _mm512_srli_epi32(_mm512_and_si512(xi, exp_mask), 23);
-    exp_i = _mm512_sub_epi32(exp_i, _mm512_set1_epi32(127));
-
-    __m512i mant_mask = _mm512_set1_epi32(0x007FFFFF);
-    __m512 m = _mm512_castsi512_ps(_mm512_or_si512(
-        _mm512_and_si512(xi, mant_mask),
-        _mm512_set1_epi32(0x3F800000)));
-
-    float thresh = 1.5f;
-    int32_t thresh_bits;
-    memcpy(&thresh_bits, &thresh, sizeof(thresh_bits));
-    __m512i threshold_i = _mm512_set1_epi32(thresh_bits);
-    __mmask16 k = _mm512_cmp_epi32_mask(
-        _mm512_castps_si512(m), threshold_i, _MM_CMPINT_GE);
-
-    __m512i exp_bias = _mm512_mask_set1_epi32(_mm512_setzero_si512(), k, 1);
-    exp_i = _mm512_add_epi32(exp_i, exp_bias);
-    m = _mm512_mask_mul_ps(m, k, m, _mm512_set1_ps(0.5f));
-
-    __m512 m1 = _mm512_sub_ps(m, _mm512_set1_ps(1.125f));
-    __m512 m2 = _mm512_sub_ps(m, _mm512_set1_ps(1.0f));
-
-    __m512 y = _mm512_fmadd_ps(coeff[9], m1, coeff[8]);
-    for (int i = 7; i >= 0; --i) {
-        y = _mm512_fmadd_ps(m1, y, coeff[i]);
-    }
-
-    y = _mm512_mul_ps(y, m2);
-    __m512 exp_f = _mm512_cvtepi32_ps(exp_i);
-    return _mm512_add_ps(exp_f, y);
-}
-
 static inline __m512 vector_log2_impl(__m512 x, log_impl_t impl) {
     switch (impl) {
-        case IMPL_POLY9: return vector_log2_poly9(x);
-        case IMPL_SLEEF_U35: return Sleef_log2f16_u35avx512f(x);
-        case IMPL_SLEEF_U10: return Sleef_log2f16_u10avx512f(x);
-        default: return Sleef_log2f16_u35avx512f(x);
+        case IMPL_POLY9: return vector_log2_avx512(x);
+        case IMPL_SLEEF_U35:
+#if HAVE_SLEEF
+            return Sleef_log2f16_u35avx512f(x);
+#else
+            return vector_log2_avx512(x);
+#endif
+        case IMPL_SLEEF_U10:
+#if HAVE_SLEEF
+            return Sleef_log2f16_u10avx512f(x);
+#else
+            return vector_log2_avx512(x);
+#endif
+        default:
+            return vector_log2_avx512(x);
     }
 }
 

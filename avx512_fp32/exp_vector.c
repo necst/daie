@@ -3,6 +3,7 @@
 #include <time.h>
 #include <math.h>
 #include <immintrin.h>
+#include "DAIE.h"
 #include <stdint.h>
 #include <string.h>
 #if __has_include(<sleef.h>)
@@ -30,37 +31,6 @@ static long long median_ll(long long *arr, int n) {
     qsort(arr, (size_t)n, sizeof(arr[0]), cmp_ll);
     if ((n & 1) != 0) return arr[n / 2];
     return (arr[(n / 2) - 1] + arr[n / 2]) / 2;
-}
-
-// Draft vectorized exp2 approximation using range reduction x = n + f with f in [0, 1).
-__m512 vector_exp2_avx512(__m512 x) {
-
-    const __m512 c0 = _mm512_set1_ps(0.9999999998574961);
-    const __m512 c1 = _mm512_set1_ps(0.6931471907782972);
-    const __m512 c2 = _mm512_set1_ps(0.24022632922698126);
-    const __m512 c3 = _mm512_set1_ps(0.055505401162412635);
-    const __m512 c4 = _mm512_set1_ps(0.00961333917519436);
-    const __m512 c5 = _mm512_set1_ps(0.001343143548195679);
-    const __m512 c6 = _mm512_set1_ps(0.00014294952989236712);
-    const __m512 c7 = _mm512_set1_ps(2.1646572562447685e-05);
-
-
-    __m512 n_f = _mm512_floor_ps(x);
-    __m512i n_i = _mm512_cvttps_epi32(n_f);
-    __m512 f = _mm512_sub_ps(x, n_f);
-
-    __m512 y = c7;
-    y = _mm512_fmadd_ps(y, f, c6);
-    y = _mm512_fmadd_ps(y, f, c5);
-    y = _mm512_fmadd_ps(y, f, c4);
-    y = _mm512_fmadd_ps(y, f, c3);
-    y = _mm512_fmadd_ps(y, f, c2);
-    y = _mm512_fmadd_ps(y, f, c1);
-    y = _mm512_fmadd_ps(y, f, c0);
-
-    __m512i exp_bits = _mm512_slli_epi32(_mm512_add_epi32(n_i, _mm512_set1_epi32(127)), 23);
-    __m512 two_to_n = _mm512_castsi512_ps(exp_bits);
-    return _mm512_mul_ps(two_to_n, y);
 }
 
 static inline __m512 selected_exp2_impl(__m512 x) {

@@ -15,7 +15,7 @@ for IMPL in poly rcp14 div; do
         EXTRA_FLAGS="-D INV_IMPL_DIV"
     fi
 
-    gcc -O3 -march=native -mavx512f -mfma -ffast-math -Wall -Wextra avx512_fp32/inv_vector.c \
+    gcc -O3 -march=native -mavx512f -mfma -ffast-math -Wall -Wextra avx512_fp32/inv_vector.c avx512_fp32/DAIE.c \
         -D POLY_GRADE="${POLY_GRADE}" \
         ${EXTRA_FLAGS} \
         -o inv_bench \
