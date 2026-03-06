@@ -1,0 +1,27 @@
+#ifndef DAIE_AIEML_BF16_H
+#define DAIE_AIEML_BF16_H
+
+#include <aie_api/aie.hpp>
+
+#define LOG2_E 1.4426950408889634f
+#define LOG2_10 3.321928094887362f
+
+inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
+                                                aie::vector<bfloat16, 32> b);
+
+inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> ln_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> log10_aie2_bf16(aie::vector<bfloat16, 32> x);
+
+inline aie::vector<bfloat16, 32> floor_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> ceil_aie2_bf16(aie::vector<bfloat16, 32> x);
+
+inline aie::vector<bfloat16, 32> exp2_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> exp_aie2_bf16(aie::vector<bfloat16, 32> x);
+inline aie::vector<bfloat16, 32> exp10_aie2_bf16(aie::vector<bfloat16, 32> x);
+
+inline aie::vector<bfloat16, 32> pow_aie2_bf16(aie::vector<bfloat16, 32> base,
+                                                aie::vector<bfloat16, 32> exp);
+
+#endif

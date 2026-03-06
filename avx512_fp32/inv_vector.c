@@ -8,53 +8,49 @@
 #include <stdint.h>
 #include <string.h>
 
-#define VECTOR_SIZE 16  // AVX-512 processes 16 floats at a time
-#ifndef POLY_GRADE
-#define POLY_GRADE 9
-#endif
+#define VECTOR_SIZE 16
+#define EXPERIMENT_SIZE 100000
+#define TIMING_REPEATS 11
+
+int verbose = 0;
 
 static inline long long ns_since(const struct timespec *a, const struct timespec *b) {
     return (b->tv_sec - a->tv_sec) * 1000000000LL + (b->tv_nsec - a->tv_nsec);
 }
 
-static int cmp_ll(const void *a, const void *b) {
-    const long long aa = *(const long long *)a;
-    const long long bb = *(const long long *)b;
-    if (aa < bb) return -1;
-    if (aa > bb) return 1;
-    return 0;
+static inline __m512 custom_inv_impl(__m512 x) {
+    return vector_inv_avx512(x);
 }
 
-static long long median_ll(long long *arr, int n) {
-    qsort(arr, (size_t)n, sizeof(arr[0]), cmp_ll);
-    if ((n & 1) != 0) return arr[n / 2];
-    return (arr[(n / 2) - 1] + arr[n / 2]) / 2;
+static inline const char *custom_inv_name(void) {
+    return "vector_inv_avx512 (DAIE.c)";
 }
-    
-static inline __m512 selected_inv_impl(__m512 x) {
-#if defined(INV_IMPL_DIV)
-    return _mm512_div_ps(_mm512_set1_ps(1.0f), x);
-#elif defined(INV_IMPL_RCP14)
+
+static inline __m512 default_inv_impl(__m512 x) {
+#if defined(INV_DEFAULT_RCP14)
     return _mm512_rcp14_ps(x);
 #else
-    return vector_inv_avx512(x);
+    return _mm512_div_ps(_mm512_set1_ps(1.0f), x);
 #endif
 }
 
-static inline const char *selected_inv_name(void) {
-#if defined(INV_IMPL_DIV)
-    return "_mm512_div_ps(1.0f, x)";
-#elif defined(INV_IMPL_RCP14)
+static inline const char *default_inv_name(void) {
+#if defined(INV_DEFAULT_RCP14)
     return "_mm512_rcp14_ps";
 #else
-    return "vector_inv_avx512(poly)";
+    return "_mm512_div_ps(1.0f, x)";
 #endif
+}
+
+static inline __m512 math_inv_impl(__m512 x) {
+    float in[VECTOR_SIZE], out[VECTOR_SIZE];
+    _mm512_storeu_ps(in, x);
+    for (int i = 0; i < VECTOR_SIZE; i++) out[i] = 1.0f / in[i];
+    return _mm512_loadu_ps(out);
 }
 
 static inline int32_t ulp_diff(float a, float b) {
-    // Handle sign differences
-    if (isnan(a) || isnan(b)) return 0; // NaNs excluded
-
+    if (isnan(a) || isnan(b)) return 0;
     int32_t ai, bi;
     memcpy(&ai, &a, sizeof(ai));
     memcpy(&bi, &b, sizeof(bi));
@@ -62,158 +58,155 @@ static inline int32_t ulp_diff(float a, float b) {
 }
 
 static inline int32_t ulp_diff_bfloat16(float a, float b) {
-    // Handle sign differences
-    if (isnan(a) || isnan(b)) return 0; // NaNs excluded
-
+    if (isnan(a) || isnan(b)) return 0;
     int32_t ai, bi;
     memcpy(&ai, &a, sizeof(ai));
     memcpy(&bi, &b, sizeof(bi));
-    
-    ai = ai >> 16;
-    bi = bi >> 16;
-
-    return llabs(ai - bi);
+    return llabs((ai >> 16) - (bi >> 16));
 }
-
-#define EXPERIMENT_SIZE 100000
-#define TIMING_REPEATS 11
-int verbose = 0;
 
 int main(void) {
     float a[EXPERIMENT_SIZE * VECTOR_SIZE];
-    float result[VECTOR_SIZE], result2[VECTOR_SIZE];
+    float custom[VECTOR_SIZE], def[VECTOR_SIZE], math_ref[VECTOR_SIZE];
 
-    double cum_error         = 0.0;
-    double cum_abs_error     = 0.0;
-    double cum_pct_error     = 0.0;
-    double cum_abs_pct_error = 0.0;
+    double custom_cum_error = 0.0, custom_cum_abs_error = 0.0;
+    double custom_cum_pct_error = 0.0, custom_cum_abs_pct_error = 0.0;
+    long long custom_cum_ulp = 0, custom_max_ulp = 0;
+    long long custom_cum_ulp_bf16 = 0, custom_max_ulp_bf16 = 0;
 
-    long long cum_ulp = 0;
-    long long max_ulp = 0;
+    double default_cum_error = 0.0, default_cum_abs_error = 0.0;
+    double default_cum_pct_error = 0.0, default_cum_abs_pct_error = 0.0;
+    long long default_cum_ulp = 0, default_max_ulp = 0;
+    long long default_cum_ulp_bf16 = 0, default_max_ulp_bf16 = 0;
 
-    long long cum_ulp_bf16 = 0;
-    long long max_ulp_bf16 = 0;
+    printf("Custom implementation:  %s\n", custom_inv_name());
+    printf("Default implementation: %s\n", default_inv_name());
+    printf("Math reference:         1.0f/x (math.h baseline)\n");
 
-    srand((unsigned)time(NULL));
-    printf("Inv implementation: %s\n", selected_inv_name());
-
-    // ---- Fill input array ----
     float epsilon = 20000.0f / EXPERIMENT_SIZE;
-    for (int i = 0; i < EXPERIMENT_SIZE * VECTOR_SIZE; i++) {
-        a[i] = 1.0f + epsilon * (i + 1);
-    }
+    for (int i = 0; i < EXPERIMENT_SIZE * VECTOR_SIZE; i++) a[i] = 1.0f + epsilon * (i + 1);
+
+    const int total = EXPERIMENT_SIZE * VECTOR_SIZE;
 
     FILE *csv = fopen("inv_debug.csv", "w");
-    fprintf(csv, "input,simd,scalar,delta,ulp_diff,ulp_bf16\n");
+    if (!csv) {
+        perror("fopen(inv_debug.csv)");
+        return 1;
+    }
+    fprintf(csv, "input,custom,default,math,delta_custom_math,delta_default_math,ulp_custom_math,ulp_default_math,ulpbf16_custom_math,ulpbf16_default_math\n");
 
     for (int i = 0; i < EXPERIMENT_SIZE; i++) {
-        __m512 va       = _mm512_loadu_ps(a + i * VECTOR_SIZE);
-        __m512 v_result = selected_inv_impl(va);
-        _mm512_storeu_ps(result, v_result);
+        __m512 va = _mm512_loadu_ps(a + i * VECTOR_SIZE);
+        _mm512_storeu_ps(custom, custom_inv_impl(va));
+        _mm512_storeu_ps(def, default_inv_impl(va));
+        _mm512_storeu_ps(math_ref, math_inv_impl(va));
 
-        for (int j = 0; j < VECTOR_SIZE; j++)
-            result2[j] = 1.0f / a[i * VECTOR_SIZE + j];
-
-        // Accumulate correctness metrics
         for (int j = 0; j < VECTOR_SIZE; j++) {
-            float delta = result[j] - result2[j];
-            float pct   = delta / result2[j] * 100.0f;
+            float d_custom = custom[j] - math_ref[j];
+            float d_default = def[j] - math_ref[j];
+            float p_custom = (math_ref[j] != 0.0f) ? (d_custom / math_ref[j]) * 100.0f : 0.0f;
+            float p_default = (math_ref[j] != 0.0f) ? (d_default / math_ref[j]) * 100.0f : 0.0f;
 
-            cum_error         += delta;
-            cum_abs_error     += fabsf(delta);
-            cum_pct_error     += pct;
-            cum_abs_pct_error += fabsf(pct);
+            long long ulp_custom = ulp_diff(custom[j], math_ref[j]);
+            long long ulp_default = ulp_diff(def[j], math_ref[j]);
+            long long bf16_custom = ulp_diff_bfloat16(custom[j], math_ref[j]);
+            long long bf16_default = ulp_diff_bfloat16(def[j], math_ref[j]);
 
-            long long dulp = ulp_diff(result[j], result2[j]);
-            cum_ulp += dulp;
+            custom_cum_error += d_custom;
+            custom_cum_abs_error += fabsf(d_custom);
+            custom_cum_pct_error += p_custom;
+            custom_cum_abs_pct_error += fabsf(p_custom);
+            custom_cum_ulp += ulp_custom;
+            custom_cum_ulp_bf16 += bf16_custom;
+            if (ulp_custom > custom_max_ulp) custom_max_ulp = ulp_custom;
+            if (bf16_custom > custom_max_ulp_bf16) custom_max_ulp_bf16 = bf16_custom;
 
-            long long dulp_bf16 = ulp_diff_bfloat16(result[j], result2[j]);
-            cum_ulp_bf16 += dulp_bf16;
+            default_cum_error += d_default;
+            default_cum_abs_error += fabsf(d_default);
+            default_cum_pct_error += p_default;
+            default_cum_abs_pct_error += fabsf(p_default);
+            default_cum_ulp += ulp_default;
+            default_cum_ulp_bf16 += bf16_default;
+            if (ulp_default > default_max_ulp) default_max_ulp = ulp_default;
+            if (bf16_default > default_max_ulp_bf16) default_max_ulp_bf16 = bf16_default;
 
-            fprintf(csv, "%.8f,%.8f,%.8f,%.12f,%lld,%lld\n",
-            a[i * VECTOR_SIZE + j],
-            result[j],
-            result2[j],
-            delta,
-            dulp,
-            dulp_bf16);
-
-            if (dulp > max_ulp) max_ulp = dulp;
-            if (dulp_bf16 > max_ulp_bf16) max_ulp_bf16 = dulp_bf16;
+            fprintf(csv, "%.8f,%.8f,%.8f,%.8f,%.12f,%.12f,%lld,%lld,%lld,%lld\n",
+                    a[i * VECTOR_SIZE + j], custom[j], def[j], math_ref[j],
+                    d_custom, d_default, ulp_custom, ulp_default, bf16_custom, bf16_default);
         }
     }
     fclose(csv);
 
-    long long simd_times[TIMING_REPEATS];
-    long long scalar_times[TIMING_REPEATS];
+    long long custom_times[TIMING_REPEATS], default_times[TIMING_REPEATS], math_times[TIMING_REPEATS];
     struct timespec t1, t2;
     volatile float sink = 0.0f;
 
     for (int rep = 0; rep < TIMING_REPEATS; rep++) {
         clock_gettime(CLOCK_MONOTONIC, &t1);
         for (int i = 0; i < EXPERIMENT_SIZE; i++) {
-            __m512 va       = _mm512_loadu_ps(a + i * VECTOR_SIZE);
-            __m512 v_result = selected_inv_impl(va);
-            sink += _mm_cvtss_f32(_mm512_castps512_ps128(v_result));
+            __m512 va = _mm512_loadu_ps(a + i * VECTOR_SIZE);
+            __m512 v = custom_inv_impl(va);
+            sink += _mm_cvtss_f32(_mm512_castps512_ps128(v));
         }
         clock_gettime(CLOCK_MONOTONIC, &t2);
-        simd_times[rep] = ns_since(&t1, &t2);
+        custom_times[rep] = ns_since(&t1, &t2);
     }
 
     for (int rep = 0; rep < TIMING_REPEATS; rep++) {
         clock_gettime(CLOCK_MONOTONIC, &t1);
         for (int i = 0; i < EXPERIMENT_SIZE; i++) {
-            for (int j = 0; j < VECTOR_SIZE; j++) {
-                sink += 1.0f / a[i * VECTOR_SIZE + j];
-            }
+            __m512 va = _mm512_loadu_ps(a + i * VECTOR_SIZE);
+            __m512 v = default_inv_impl(va);
+            sink += _mm_cvtss_f32(_mm512_castps512_ps128(v));
         }
         clock_gettime(CLOCK_MONOTONIC, &t2);
-        scalar_times[rep] = ns_since(&t1, &t2);
+        default_times[rep] = ns_since(&t1, &t2);
     }
 
-    long long total_simd_ns = 0;
-    long long total_scalar_ns = 0;
     for (int rep = 0; rep < TIMING_REPEATS; rep++) {
-        total_simd_ns += simd_times[rep];
-        total_scalar_ns += scalar_times[rep];
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        for (int i = 0; i < EXPERIMENT_SIZE; i++) {
+            for (int j = 0; j < VECTOR_SIZE; j++) sink += 1.0f / a[i * VECTOR_SIZE + j];
+        }
+        clock_gettime(CLOCK_MONOTONIC, &t2);
+        math_times[rep] = ns_since(&t1, &t2);
     }
 
-    long long median_simd_ns = median_ll(simd_times, TIMING_REPEATS);
-    long long median_scalar_ns = median_ll(scalar_times, TIMING_REPEATS);
-
-    int total = EXPERIMENT_SIZE * VECTOR_SIZE;
-
-    // --- Print accuracy stats ---
-    printf("Cumulative error:         %0.12f\n", cum_error);
-    printf("Average error:            %0.12f\n", cum_error / total);
-    printf("Cumulative abs error:     %0.12f\n", cum_abs_error);
-    printf("Average abs error:        %0.12f\n", cum_abs_error / total);
-    printf("Cumulative ULP diff:      %lld\n", cum_ulp);
-    printf("Average ULP diff:         %0.6f\n", (double)cum_ulp / total);
-    printf("Max ULP diff:             %lld\n", max_ulp);
-    printf("Average bfloat16 ULP diff: %0.6f\n", (double)cum_ulp_bf16 / total);
-    printf("Max bfloat16 ULP diff:    %lld\n", max_ulp_bf16);
-
-    // --- Print overall timing ---
-    printf("\n=== Timing summary ===\n");
-    printf("Total SIMD time:  %lld ns\n", total_simd_ns);
-    printf("Total Scalar time:%lld ns\n", total_scalar_ns);
-
-    double avg_simd_ns   = (double)total_simd_ns / (TIMING_REPEATS * EXPERIMENT_SIZE);
-    double avg_scalar_ns = (double)total_scalar_ns / (TIMING_REPEATS * EXPERIMENT_SIZE);
-    double med_simd_ns   = (double)median_simd_ns / EXPERIMENT_SIZE;
-    double med_scalar_ns = (double)median_scalar_ns / EXPERIMENT_SIZE;
-
-    printf("Avg SIMD per batch:  %0.2f ns\n", avg_simd_ns);
-    printf("Avg Scalar per batch:%0.2f ns\n", avg_scalar_ns);
-    printf("Median SIMD per batch:  %0.2f ns\n", med_simd_ns);
-    printf("Median Scalar per batch:%0.2f ns\n", med_scalar_ns);
-
-    double average_speedup = (double)total_scalar_ns / (double)total_simd_ns;
-    printf("Average overall speedup (scalar/simd): %.4fx\n", average_speedup);
-    if (verbose) {
-        printf("Timing sink guard: %.9f\n", sink);
+    long long total_custom_ns = 0, total_default_ns = 0, total_math_ns = 0;
+    for (int rep = 0; rep < TIMING_REPEATS; rep++) {
+        total_custom_ns += custom_times[rep];
+        total_default_ns += default_times[rep];
+        total_math_ns += math_times[rep];
     }
 
+    printf("\n=== Precision: custom vs math.h ===\n");
+    printf("Average error:             %0.12f\n", custom_cum_error / total);
+    printf("Average abs error:         %0.12f\n", custom_cum_abs_error / total);
+    printf("Average percent error:     %0.12f %%\n", custom_cum_pct_error / total);
+    printf("Average abs percent error: %0.12f %%\n", custom_cum_abs_pct_error / total);
+    printf("Average ULP diff:          %0.6f\n", (double)custom_cum_ulp / total);
+    printf("Max ULP diff:              %lld\n", custom_max_ulp);
+    printf("Average bfloat16 ULP diff: %0.6f\n", (double)custom_cum_ulp_bf16 / total);
+    printf("Max bfloat16 ULP diff:     %lld\n", custom_max_ulp_bf16);
+
+    printf("\n=== Precision: default vs math.h ===\n");
+    printf("Average error:             %0.12f\n", default_cum_error / total);
+    printf("Average abs error:         %0.12f\n", default_cum_abs_error / total);
+    printf("Average percent error:     %0.12f %%\n", default_cum_pct_error / total);
+    printf("Average abs percent error: %0.12f %%\n", default_cum_abs_pct_error / total);
+    printf("Average ULP diff:          %0.6f\n", (double)default_cum_ulp / total);
+    printf("Max ULP diff:              %lld\n", default_max_ulp);
+    printf("Average bfloat16 ULP diff: %0.6f\n", (double)default_cum_ulp_bf16 / total);
+    printf("Max bfloat16 ULP diff:     %lld\n", default_max_ulp_bf16);
+
+    printf("\n=== Timing (3-way) ===\n");
+    printf("Avg Custom per batch:   %0.2f ns\n", (double)total_custom_ns / (TIMING_REPEATS * EXPERIMENT_SIZE));
+    printf("Avg Default per batch:  %0.2f ns\n", (double)total_default_ns / (TIMING_REPEATS * EXPERIMENT_SIZE));
+    printf("Avg math.h per batch:   %0.2f ns\n", (double)total_math_ns / (TIMING_REPEATS * EXPERIMENT_SIZE));
+    printf("Speedup custom vs math.h:  %.4fx\n", (double)total_math_ns / (double)total_custom_ns);
+    printf("Speedup default vs math.h: %.4fx\n", (double)total_math_ns / (double)total_default_ns);
+    printf("Speedup default vs custom: %.4fx\n", (double)total_custom_ns / (double)total_default_ns);
+
+    if (verbose) printf("Timing sink guard: %.9f\n", sink);
     return 0;
 }
