@@ -1,12 +1,12 @@
 #include "DAIE.h"
 
-constexpr int kPolyGrade = 2;
-
 inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    const aie::vector<bfloat16, 32> coeff_v16[3] = {
-        aie::broadcast<bfloat16, 32>(0.666666687536081048f),
-        aie::broadcast<bfloat16, 32>(-0.444444526623654634f),
-        aie::broadcast<bfloat16, 32>(0.29629175945033398f),
+    const aie::vector<bfloat16, 32> coeff_v16[5] = {
+        aie::broadcast<bfloat16, 32>(0.6666905559823577f),
+        aie::broadcast<bfloat16, 32>(-0.44292959888503936f),
+        aie::broadcast<bfloat16, 32>(0.29433060174446574f),
+        aie::broadcast<bfloat16, 32>(-0.22479706221853601f),
+        aie::broadcast<bfloat16, 32>(0.15432614603353006f),
     };
 
     aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
@@ -28,12 +28,11 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
     aie::vector<int16_t, 32> sign_i = aie::bit_and(xi, aie::broadcast<int16_t, 32>(0x8000));
 
     aie::vector<bfloat16, 32> z = aie::sub(m, (bfloat16)1.5f);
-    aie::vector<bfloat16, 32> y = coeff_v16[kPolyGrade];
-
-#pragma unroll
-    for (int i = kPolyGrade - 1; i >= 0; i--) {
-        y = aie::add(coeff_v16[i], aie::to_vector<bfloat16>(aie::mul(z, y)));
-    }
+    aie::vector<bfloat16, 32> y = coeff_v16[4];
+    y = aie::add(coeff_v16[3], aie::to_vector<bfloat16>(aie::mul(z, y)));
+    y = aie::add(coeff_v16[2], aie::to_vector<bfloat16>(aie::mul(z, y)));
+    y = aie::add(coeff_v16[1], aie::to_vector<bfloat16>(aie::mul(z, y)));
+    y = aie::add(coeff_v16[0], aie::to_vector<bfloat16>(aie::mul(z, y)));
 
     aie::vector<bfloat16, 32> result = aie::mul(y, recip_scale);
     aie::vector<int16_t, 32> result_i = aie::bit_xor(aie::vector_cast<int16_t>(result), sign_i);
@@ -76,12 +75,9 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     aie::vector<bfloat16, 32> m1 = aie::sub(m, (bfloat16)1.125f);
     aie::vector<bfloat16, 32> m2 = aie::sub(m, (bfloat16)1.0f);
 
-    aie::vector<bfloat16, 32> y = coeff_v16[kPolyGrade];
-
-#pragma unroll
-    for (int i = kPolyGrade - 1; i >= 0; i--) {
-        y = aie::add(coeff_v16[i], aie::to_vector<bfloat16>(aie::mul(m1, y)));
-    }
+    aie::vector<bfloat16, 32> y = coeff_v16[2];
+    y = aie::add(coeff_v16[1], aie::to_vector<bfloat16>(aie::mul(m1, y)));
+    y = aie::add(coeff_v16[0], aie::to_vector<bfloat16>(aie::mul(m1, y)));
 
     aie::vector<bfloat16, 32> poly_part = aie::mul(m2, y);
 
@@ -131,12 +127,9 @@ inline aie::vector<bfloat16, 32> exp2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(n_f);
     aie::vector<bfloat16, 32> f = aie::sub(x, n_f);
 
-    aie::vector<bfloat16, 32> y = coeff_v16[kPolyGrade];
-
-#pragma unroll
-    for (int i = kPolyGrade - 1; i >= 0; i--) {
-        y = aie::add(coeff_v16[i], aie::to_vector<bfloat16>(aie::mul(f, y)));
-    }
+    aie::vector<bfloat16, 32> y = coeff_v16[2];
+    y = aie::add(coeff_v16[1], aie::to_vector<bfloat16>(aie::mul(f, y)));
+    y = aie::add(coeff_v16[0], aie::to_vector<bfloat16>(aie::mul(f, y)));
 
     aie::vector<int16_t, 32> exp_bits = aie::upshift(aie::add(n_i, (int16_t)127), 7);
     aie::vector<bfloat16, 32> two_to_n = aie::vector_cast<bfloat16>(exp_bits);

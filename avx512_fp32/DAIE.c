@@ -3,16 +3,18 @@
 // INVERSE AND DIVISION APPROXIMATION USING POLYNOMIALS
 
 __m512 vector_inv_avx512(__m512 x) {
-    const __m512 c0 = _mm512_set1_ps(0.666666687536081048f);
-    const __m512 c1 = _mm512_set1_ps(-0.444444526623654634f);
-    const __m512 c2 = _mm512_set1_ps(0.29629175945033398f);
-    const __m512 c3 = _mm512_set1_ps(-0.197523833767444312f);
-    const __m512 c4 = _mm512_set1_ps(0.131841744961461671f);
-    const __m512 c5 = _mm512_set1_ps(-0.0879570023925664579f);
-    const __m512 c6 = _mm512_set1_ps(0.0567275815724073082f);
-    const __m512 c7 = _mm512_set1_ps(-0.0374611305644436884f);
-    const __m512 c8 = _mm512_set1_ps(0.0342540022092024318f);
-    const __m512 c9 = _mm512_set1_ps(-0.0235109744065476051f);
+    const __m512 c0 = _mm512_set1_ps(0.6666666660510323f);
+    const __m512 c1 = _mm512_set1_ps(-0.4444444415975372f);
+    const __m512 c2 = _mm512_set1_ps(0.29629648649158374f);
+    const __m512 c3 = _mm512_set1_ps(-0.19753120220631673f);
+    const __m512 c4 = _mm512_set1_ps(0.13167786271017856f);
+    const __m512 c5 = _mm512_set1_ps(-0.08778017153381379f);
+    const __m512 c6 = _mm512_set1_ps(0.05869430665632221f);
+    const __m512 c7 = _mm512_set1_ps(-0.039178803302227234f);
+    const __m512 c8 = _mm512_set1_ps(0.02470066621040798f);
+    const __m512 c9 = _mm512_set1_ps(-0.016259052660005616f);
+    const __m512 c10 = _mm512_set1_ps(0.016135657605282863f);
+    const __m512 c11 = _mm512_set1_ps(-0.011074939861120285f);
 
     __m512i xi = _mm512_castps_si512(x);
 
@@ -34,7 +36,10 @@ __m512 vector_inv_avx512(__m512 x) {
     
     // 4. Polynomial evaluation on shifted variable z = m - 1.5.
     __m512 z = _mm512_sub_ps(m, _mm512_set1_ps(1.5f));
-    __m512 y = _mm512_fmadd_ps(c9, z, c8);
+    __m512 y = c11;
+    y = _mm512_fmadd_ps(z, y, c10);
+    y = _mm512_fmadd_ps(z, y, c9);
+    y = _mm512_fmadd_ps(z, y, c8);
     y = _mm512_fmadd_ps(z, y, c7);
     y = _mm512_fmadd_ps(z, y, c6);
     y = _mm512_fmadd_ps(z, y, c5);
