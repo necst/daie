@@ -137,23 +137,22 @@ __m512 vector_log10_avx512(__m512 x) {
 
 // EXPONENTIAL APPROXIMATION USING POLYNOMIALS
 __m512 vector_exp2_avx512(__m512 x) {
+    // Degree-6 fit from Polynomials/exp_fit.ipynb (ULP-weighted).
+    const __m512 c0 = _mm512_set1_ps(1.0000000009205865f);
+    const __m512 c1 = _mm512_set1_ps(0.6931471987867075f);
+    const __m512 c2 = _mm512_set1_ps(0.24022645473517548f);
+    const __m512 c3 = _mm512_set1_ps(0.055503426375678275f);
+    const __m512 c4 = _mm512_set1_ps(0.009618644332619244f);
+    const __m512 c5 = _mm512_set1_ps(0.0013394642556782783f);
+    const __m512 c6 = _mm512_set1_ps(0.00015298072866746782f);
 
-    const __m512 c0 = _mm512_set1_ps(0.9999999998574961);
-    const __m512 c1 = _mm512_set1_ps(0.6931471907782972);
-    const __m512 c2 = _mm512_set1_ps(0.24022632922698126);
-    const __m512 c3 = _mm512_set1_ps(0.055505401162412635);
-    const __m512 c4 = _mm512_set1_ps(0.00961333917519436);
-    const __m512 c5 = _mm512_set1_ps(0.001343143548195679);
-    const __m512 c6 = _mm512_set1_ps(0.00014294952989236712);
-    const __m512 c7 = _mm512_set1_ps(2.1646572562447685e-05);
+    // Range reduction aligned with notebook:
+    // k = round(x), f = x - k, then exp2(x) = 2^k * exp2(f).
+    __m512i k_i = _mm512_cvtps_epi32(x);
+    __m512 k_f = _mm512_cvtepi32_ps(k_i);
+    __m512 f = _mm512_sub_ps(x, k_f);
 
-
-    __m512 n_f = _mm512_floor_ps(x);
-    __m512i n_i = _mm512_cvttps_epi32(n_f);
-    __m512 f = _mm512_sub_ps(x, n_f);
-
-    __m512 y = c7;
-    y = _mm512_fmadd_ps(y, f, c6);
+    __m512 y = c6;
     y = _mm512_fmadd_ps(y, f, c5);
     y = _mm512_fmadd_ps(y, f, c4);
     y = _mm512_fmadd_ps(y, f, c3);
@@ -161,9 +160,9 @@ __m512 vector_exp2_avx512(__m512 x) {
     y = _mm512_fmadd_ps(y, f, c1);
     y = _mm512_fmadd_ps(y, f, c0);
 
-    __m512i exp_bits = _mm512_slli_epi32(_mm512_add_epi32(n_i, _mm512_set1_epi32(127)), 23);
-    __m512 two_to_n = _mm512_castsi512_ps(exp_bits);
-    return _mm512_mul_ps(two_to_n, y);
+    __m512i exp_bits = _mm512_slli_epi32(_mm512_add_epi32(k_i, _mm512_set1_epi32(127)), 23);
+    __m512 two_to_k = _mm512_castsi512_ps(exp_bits);
+    return _mm512_mul_ps(two_to_k, y);
 }
 
 __m512 vector_exp_avx512(__m512 x) {

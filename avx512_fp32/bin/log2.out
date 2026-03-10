@@ -4,40 +4,40 @@ Vectorized implementation 3: Sleef_log2f16_u10avx512f
 Scalar reference:           log2f (math.h)
 
 === Precision: vector_log2_avx512 (DAIE.c) vs math.h ===
-Average error:             -0.000000000150
-Average abs error:         0.000000000155
-Average percent error:     0.000000998296 %
-Average abs percent error: 0.000002016471 %
-Average ULP diff:          0.248916
+Average error:             -0.000000000057
+Average abs error:         0.000000000191
+Average percent error:     0.000002638665 %
+Average abs percent error: 0.000002638665 %
+Average ULP diff:          0.324541
 Max ULP diff:              2
-Average bfloat16 ULP diff: 0.000013
+Average bfloat16 ULP diff: 0.000015
 Max bfloat16 ULP diff:     1
 
 === Precision: Sleef_log2f16_u35avx512f vs math.h ===
-Average error:             -0.000000000124
-Average abs error:         0.000000000347
-Average percent error:     -0.000001693772 %
-Average abs percent error: 0.000004712515 %
-Average ULP diff:          0.577584
-Max ULP diff:              4
-Average bfloat16 ULP diff: 0.000029
+Average error:             -0.000000000031
+Average abs error:         0.000000000317
+Average percent error:     -0.000000053404 %
+Average abs percent error: 0.000004394527 %
+Average ULP diff:          0.538260
+Max ULP diff:              3
+Average bfloat16 ULP diff: 0.000032
 Max bfloat16 ULP diff:     1
 
 === Precision: Sleef_log2f16_u10avx512f vs math.h ===
-Average error:             -0.000000000124
-Average abs error:         0.000000000183
-Average percent error:     -0.000000489814 %
-Average abs percent error: 0.000002420144 %
-Average ULP diff:          0.297896
-Max ULP diff:              2
-Average bfloat16 ULP diff: 0.000009
+Average error:             -0.000000000032
+Average abs error:         0.000000000163
+Average percent error:     0.000001150554 %
+Average abs percent error: 0.000002250586 %
+Average ULP diff:          0.276719
+Max ULP diff:              1
+Average bfloat16 ULP diff: 0.000012
 Max bfloat16 ULP diff:     1
 
 === Timing (4-way) ===
-Avg vector_log2_avx512 (DAIE.c) per batch: 4.04 ns
-Avg Sleef_log2f16_u35avx512f per batch: 2.78 ns
-Avg Sleef_log2f16_u10avx512f per batch: 7.16 ns
-Avg log2f (math.h) per batch: 38.72 ns
-Speedup vector_log2_avx512 (DAIE.c) vs math.h: 9.5841x
-Speedup Sleef_log2f16_u35avx512f vs math.h: 13.9306x
-Speedup Sleef_log2f16_u10avx512f vs math.h: 5.4057x
+Avg vector_log2_avx512 (DAIE.c) per batch: 5.30 ns
+Avg Sleef_log2f16_u35avx512f per batch: 4.14 ns
+Avg Sleef_log2f16_u10avx512f per batch: 10.12 ns
+Avg log2f (math.h) per batch: 37.77 ns
+Speedup vector_log2_avx512 (DAIE.c) vs math.h: 7.1267x
+Speedup Sleef_log2f16_u35avx512f vs math.h: 9.1317x
+Speedup Sleef_log2f16_u10avx512f vs math.h: 3.7337x

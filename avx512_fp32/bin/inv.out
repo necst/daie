@@ -3,29 +3,29 @@ Default implementation: _mm512_div_ps(1.0f, x)
 Math reference:         1.0f/x (math.h baseline)
 
 === Precision: custom vs math.h ===
-Average error:             0.000000000001
-Average abs error:         0.000000000001
-Average percent error:     0.000002843169 %
-Average abs percent error: 0.000003463982 %
-Average ULP diff:          0.420783
-Max ULP diff:              2
-Average bfloat16 ULP diff: 0.000016
+Average error:             0.000000000002
+Average abs error:         0.000000000002
+Average percent error:     0.000004205752 %
+Average abs percent error: 0.000004429938 %
+Average ULP diff:          0.545020
+Max ULP diff:              3
+Average bfloat16 ULP diff: 0.000015
 Max bfloat16 ULP diff:     1
 
 === Precision: default vs math.h ===
 Average error:             0.000000000000
-Average abs error:         0.000000000000
-Average percent error:     0.000000000000 %
-Average abs percent error: 0.000000000000 %
-Average ULP diff:          0.000000
-Max ULP diff:              0
-Average bfloat16 ULP diff: 0.000000
-Max bfloat16 ULP diff:     0
+Average abs error:         0.000000000001
+Average percent error:     0.000001362584 %
+Average abs percent error: 0.000003633235 %
+Average ULP diff:          0.449961
+Max ULP diff:              3
+Average bfloat16 ULP diff: 0.000026
+Max bfloat16 ULP diff:     1
 
 === Timing (3-way) ===
-Avg Custom per batch:   3.77 ns
-Avg Default per batch:  2.45 ns
-Avg math.h per batch:   37.02 ns
-Speedup custom vs math.h:  9.8229x
-Speedup default vs math.h: 15.1377x
-Speedup default vs custom: 1.5411x
+Avg Custom per batch:   5.71 ns
+Avg Default per batch:  2.62 ns
+Avg math.h per batch:   36.88 ns
+Speedup custom vs math.h:  6.4652x
+Speedup default vs math.h: 14.0626x
+Speedup default vs custom: 2.1751x
