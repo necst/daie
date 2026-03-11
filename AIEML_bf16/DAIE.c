@@ -1,5 +1,40 @@
 #include "DAIE.h"
 
+static inline aie::vector<bfloat16, 32> bf16_broadcast(unsigned short bits) {
+    return aie::vector_cast<bfloat16>(
+        aie::broadcast<int16_t, 32>(static_cast<int16_t>(bits)));
+}
+
+inline aie::mask<32> is_nan(aie::vector<bfloat16, 32> x) {
+    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
+    aie::vector<int16_t, 32> abs_bits =
+        aie::bit_and(xi, aie::broadcast<int16_t, 32>(0x7FFF));
+    return aie::gt(abs_bits, (int16_t)INF_BF16);
+}
+
+inline aie::mask<32> is_inf(aie::vector<bfloat16, 32> x) {
+    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
+    return aie::eq(xi, (int16_t)INF_BF16);
+}
+
+inline aie::mask<32> is_inf_neg(aie::vector<bfloat16, 32> x) {
+    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
+    return aie::eq(xi, (int16_t)NEG_INF_BF16);
+}
+
+inline aie::mask<32> is_positive(aie::vector<bfloat16, 32> x) {
+    return aie::gt(x, (bfloat16)0.0f);
+}
+
+inline aie::mask<32> underflow(aie::vector<bfloat16, 32> x) {
+    return aie::lt(x, (bfloat16)-133.0f);
+}
+
+inline aie::mask<32> overflow(aie::vector<bfloat16, 32> x) {
+    return aie::gt(x, (bfloat16)127.0f);
+}
+
+
 inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
     const aie::vector<bfloat16, 32> coeff_v16[5] = {
         aie::broadcast<bfloat16, 32>(0.6666905559823577f),
@@ -8,6 +43,10 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
         aie::broadcast<bfloat16, 32>(-0.22479706221853601f),
         aie::broadcast<bfloat16, 32>(0.15432614603353006f),
     };
+
+    const auto nan_mask = is_nan(x);
+    const auto pos_zero_mask = aie::eq(x, (bfloat16)0.0f);
+    const auto neg_zero_mask = aie::eq(aie::vector_cast<int16_t>(x), (int16_t)0x8000);
 
     aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
 
@@ -36,7 +75,11 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
 
     aie::vector<bfloat16, 32> result = aie::mul(y, recip_scale);
     aie::vector<int16_t, 32> result_i = aie::bit_xor(aie::vector_cast<int16_t>(result), sign_i);
-    return aie::vector_cast<bfloat16>(result_i);
+    result = aie::vector_cast<bfloat16>(result_i);
+    result = aie::select(result, bf16_broadcast(NAN_BF16), nan_mask);
+    result = aie::select(result, bf16_broadcast(INF_BF16), pos_zero_mask);
+    result = aie::select(result, bf16_broadcast(INF_BF16), neg_zero_mask);
+    return result;
 }
 
 inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
@@ -50,6 +93,14 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
         aie::broadcast<bfloat16, 32>(-0.6160347301047957f),
         aie::broadcast<bfloat16, 32>(0.36865258341573437f),
     };
+
+    const auto nan_mask = is_nan(x);
+    const auto neg_mask = aie::lt(x, (bfloat16)0.0f);
+    const auto zero_mask = aie::eq(x, (bfloat16)0.0f);
+    const auto pos_inf_mask = is_inf(x);
+    const auto neg_inf_mask = is_inf_neg(x);
+    const auto invalid_mask = aie::mask<32>::from_uint32(
+        nan_mask.to_uint32() | neg_mask.to_uint32() | neg_inf_mask.to_uint32());
 
     aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
 
@@ -85,7 +136,11 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     aie::accum<accfloat, 32> acc_f32(vec_f32);
     aie::vector<bfloat16, 32> exp_bf16 = acc_f32.to_vector<bfloat16>();
 
-    return aie::add(exp_bf16, poly_part);
+    aie::vector<bfloat16,32> result = aie::add(exp_bf16, poly_part);
+    result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
+    result = aie::select(result, bf16_broadcast(NEG_INF_BF16), zero_mask);
+    result = aie::select(result, bf16_broadcast(INF_BF16), pos_inf_mask);
+    return result;
 }
 
 inline aie::vector<bfloat16, 32> ln_aie2_bf16(aie::vector<bfloat16, 32> x) {
@@ -117,23 +172,40 @@ inline aie::vector<bfloat16, 32> ceil_aie2_bf16(aie::vector<bfloat16, 32> x) {
 }
 
 inline aie::vector<bfloat16, 32> exp2_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    const aie::vector<bfloat16, 32> coeff_v16[3] = {
-        aie::broadcast<bfloat16, 32>(1.0037617441706452),
-        aie::broadcast<bfloat16, 32>(0.649432782687052),
-        aie::broadcast<bfloat16, 32>(0.3426501223471583),
+    const aie::vector<bfloat16, 32> coeff_v16[5] = {
+        aie::broadcast<bfloat16, 32>(1.0000072813153174),
+        aie::broadcast<bfloat16, 32>(0.6929313357134784),
+        aie::broadcast<bfloat16, 32>(0.2417100180474044),
+        aie::broadcast<bfloat16, 32>(0.05166731198653897),
+        aie::broadcast<bfloat16, 32>(0.013676286641421608),
     };
 
-    aie::vector<bfloat16, 32> n_f = floor_aie2_bf16(x);
+    const auto nan_mask = is_nan(x);
+    const auto pos_inf_mask = is_inf(x);
+    const auto neg_inf_mask = is_inf_neg(x);
+    const auto uf_mask = underflow(x);
+    const auto of_mask = overflow(x);
+
+    aie::vector<bfloat16, 32> n_f = floor_aie2_bf16(aie::add(x, (bfloat16)0.5f));
     aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(n_f);
     aie::vector<bfloat16, 32> f = aie::sub(x, n_f);
 
-    aie::vector<bfloat16, 32> y = coeff_v16[2];
+    aie::vector<bfloat16, 32> y = coeff_v16[4];
+    y = aie::add(coeff_v16[3], aie::to_vector<bfloat16>(aie::mul(f, y)));
+    y = aie::add(coeff_v16[2], aie::to_vector<bfloat16>(aie::mul(f, y)));
     y = aie::add(coeff_v16[1], aie::to_vector<bfloat16>(aie::mul(f, y)));
     y = aie::add(coeff_v16[0], aie::to_vector<bfloat16>(aie::mul(f, y)));
 
     aie::vector<int16_t, 32> exp_bits = aie::upshift(aie::add(n_i, (int16_t)127), 7);
     aie::vector<bfloat16, 32> two_to_n = aie::vector_cast<bfloat16>(exp_bits);
-    return aie::mul(two_to_n, y);
+    aie::vector<bfloat16, 32> result = aie::mul(two_to_n, y);
+
+    result = aie::select(result, bf16_broadcast(NAN_BF16), nan_mask);
+    result = aie::select(result, bf16_broadcast(INF_BF16), pos_inf_mask);
+    result = aie::select(result, bf16_broadcast(0x0000), neg_inf_mask);
+    result = aie::select(result, bf16_broadcast(0x0000), uf_mask);
+    result = aie::select(result, bf16_broadcast(INF_BF16), of_mask);
+    return result;
 }
 
 inline aie::vector<bfloat16, 32> exp_aie2_bf16(aie::vector<bfloat16, 32> x) {

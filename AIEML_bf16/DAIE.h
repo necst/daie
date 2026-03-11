@@ -6,6 +6,18 @@
 #define LOG2_E 1.4426950408889634f
 #define LOG2_10 3.321928094887362f
 
+// Bfloat16 Special Values (16-bit)
+#define INF_BF16         0x7F80
+#define NEG_INF_BF16     0xFF80
+#define NAN_BF16         0x7FC0
+
+inline aie::mask<32> is_nan(aie::vector<bfloat16, 32> x);
+inline aie::mask<32> is_inf(aie::vector<bfloat16, 32> x);
+inline aie::mask<32> is_inf_neg(aie::vector<bfloat16, 32> x);
+inline aie::mask<32> is_positive(aie::vector<bfloat16, 32> x);
+inline aie::mask<32> underflow(aie::vector<bfloat16, 32> x);
+inline aie::mask<32> overflow(aie::vector<bfloat16, 32> x);
+
 inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x);
 inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
                                                 aie::vector<bfloat16, 32> b);
