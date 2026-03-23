@@ -28,8 +28,12 @@ inline aie::vector<int16_t, 32> extract(aie::vector<T, 32> v) {
 
 // Decompose floats
 
-inline aie::vector<int16_t, 32> get_exp(auto vec) {
+inline aie::vector<int16_t, 32> get_exp_bits(auto vec) {
     return extract<EXP_MASK_BF16, 7>(vec);
+}
+
+inline aie::vector<int16_t, 32> get_exp(auto vec) {
+    return aie::sub(get_exp_bits(vec), (int16_t)127);
 }
 
 inline aie::vector<int16_t, 32> get_mant(auto vec) {
@@ -40,12 +44,59 @@ inline aie::vector<int16_t, 32> get_sign(auto vec) {
     return extract<SIGN_MASK_BF16>(vec);
 }
 
-inline aie::mask<32> is_zero(auto, 32> v) {
-    return aie::eq(as_int16(vec), (int16_t)0);
+inline aie::vector<int16_t, 32> get_abs(auto vec) {
+    return aie::bit_and(as_int16(vec), aie::broadcast<int16_t, 32>(~SIGN_MASK_BF16));
 }
 
-inline aie::mask<32> positive(auto, 32> v) {
-    return aie::ge(get_sign(vec), (int16_t)0);
+inline aie::mask<32> is_zero(auto vec) {
+    auto xi = as_int16(vec);
+    return aie::eq(get_abs(xi), (int16_t)0);
+}
+
+inline aie::mask<32> is_nan(auto vec) {
+    auto xi = as_int16(vec);
+    auto exp_mask = aie::eq(get_exp_bits(xi), (int16_t)0x00FF);
+    auto mant_mask = aie::gt(get_mant(xi), (int16_t)0);
+    return aie::mask<32>::from_uint32(exp_mask.to_uint32() & mant_mask.to_uint32());
+}
+
+inline aie::mask<32> is_inf(auto vec) {
+    auto xi = as_int16(vec);
+    return aie::eq(get_abs(xi), (int16_t)INF_BF16);
+}
+
+inline aie::mask<32> is_inf_neg(auto vec) {
+    auto xi = as_int16(vec);
+    return aie::eq(xi, (int16_t)NEG_INF_BF16);
+}
+
+inline aie::mask<32> is_positive(auto vec) {
+    auto xi = as_int16(vec);
+    return aie::ge(get_sign(xi), (int16_t)0);
+}
+
+inline aie::mask<32> is_subnormal(auto vec) {
+    auto xi = as_int16(vec);
+    return aie::mask<32>::from_uint32(
+        aie::eq(get_exp_bits(xi), (int16_t)0).to_uint32() &
+        aie::gt(get_mant(xi), (int16_t)0).to_uint32());
+}
+
+inline aie::vector<bfloat16, 32> flush_subnormal_to_zero(aie::vector<bfloat16, 32> x) {
+    auto xi = as_int16(x);
+    auto subnormal_mask = is_subnormal(xi);
+    return aie::select(x, (bfloat16)0.0f, subnormal_mask);
+}
+
+template<typename T>
+inline aie::vector<bfloat16, 32> int_to_bfloat16(aie::vector<T, 32> x) {
+    auto vec_f32 = aie::to_float(x, 0);
+    aie::accum<accfloat, 32> acc_f32(vec_f32);
+    return acc_f32.to_vector<bfloat16>();
+}
+
+inline aie::mask<32> positive(auto vec) {
+    return is_positive(vec);
 }
 
 // Fast comparisons, work everywhere exept for nan
@@ -95,6 +146,14 @@ inline aie::mask<32> aie_lt_fast_const(auto vec, auto c) {
         (v_neg & c_pos);           // - < + → always true
 
     return aie::mask<32>::from_uint32(result);
+}
+
+inline aie::mask<32> aie_ge_fast_const(auto vec, auto c) {
+    return aie::mask<32>::from_uint32(~aie_lt_fast_const(vec, c).to_uint32());
+}
+
+inline aie::mask<32> aie_le_fast_const(auto vec, auto c) {
+    return aie::mask<32>::from_uint32(~aie_gt_fast_const(vec, c).to_uint32());
 }
 
 inline aie::mask<32> aie_eq_fast(auto v1, auto v2) {
@@ -167,60 +226,52 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> 
     const aie::vector<bfloat16, 32> c3 = aie::broadcast<bfloat16, 32>(-0.22479706221853601f);
     const aie::vector<bfloat16, 32> c4 = aie::broadcast<bfloat16, 32>(0.15432614603353006f);
 
-    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
+    aie::vector<int16_t, 32> xi = as_int16(x);
 
-    aie::vector<int16_t, 32> exp_bits = aie::downshift(xi, 7);
+    aie::vector<int16_t, 32> sign_i = get_sign(xi);
+    aie::vector<int16_t, 32> exp = get_exp_bits(xi);
+    aie::vector<int16_t, 32> m_i = aie::bit_or(
+        get_mant(xi),
+        aie::broadcast<int16_t, 32>(0x3F80));
+    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_i);
+
+    // get reciprocal exp and sign
     aie::vector<int16_t, 32> recip_exp = aie::sub(
         aie::broadcast<int16_t, 32>(254),
-        exp_bits);
+        exp);
     aie::vector<int16_t, 32> recip_scale_i = aie::upshift(recip_exp, 7);
+    recip_scale_i = aie::bit_xor(recip_scale_i, sign_i);
     aie::vector<bfloat16, 32> recip_scale = aie::vector_cast<bfloat16>(recip_scale_i);
 
-    aie::vector<int16_t, 32> m_int = aie::bit_or(
-        aie::bit_and(xi, aie::broadcast<int16_t, 32>(0x007F)),
-        aie::broadcast<int16_t, 32>(0x3F80));
-    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int);
-
-    aie::vector<int16_t, 32> sign_i = aie::bit_and(xi, aie::broadcast<int16_t, 32>(0x8000));
-
+    // Cubic Horner form for reciprocal mantissa approximation.
     aie::vector<bfloat16, 32> z = aie::sub(m, (bfloat16)1.5f);
     aie::accum<accfloat, 32> acc;
-    aie::vector<bfloat16, 32> z2 = aie::mul(z, z).to_vector<bfloat16>();
-
-    acc.from_vector(c3);
-    acc = aie::mac(acc, z, c4);
-    aie::vector<bfloat16, 32> p1 = acc.to_vector<bfloat16>();
-
-    acc.from_vector(c1);
+    acc.from_vector(c4);
+    acc = aie::mac(acc, z, c3);
+    aie::vector<bfloat16, 32> h2 = acc.to_vector<bfloat16>();
+    acc.from_vector(h2);
     acc = aie::mac(acc, z, c2);
-    aie::vector<bfloat16, 32> p0 = acc.to_vector<bfloat16>();
-
-    acc.from_vector(p0);
-    acc = aie::mac(acc, z2, p1);
+    aie::vector<bfloat16, 32> h1 = acc.to_vector<bfloat16>();
+    acc.from_vector(h1);
+    acc = aie::mac(acc, z, c1);
     aie::vector<bfloat16, 32> y = acc.to_vector<bfloat16>();
 
     aie::vector<bfloat16, 32> result = aie::mul(y, recip_scale);
-    aie::vector<int16_t, 32> result_i = aie::bit_xor(aie::vector_cast<int16_t>(result), sign_i);
-
-    result = aie::vector_cast<bfloat16>(result_i);
     return result;
 }
 
 inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    const auto cls = classify_bf16(x);
-    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x);
-    const auto nan_mask = cls.nan_mask;
-    const auto zero_mask = cls.zero_mask;
-    const auto inf_mask = aie::mask<32>::from_uint32(
-        cls.pos_inf_mask.to_uint32() | cls.neg_inf_mask.to_uint32());
+    auto xi = as_int16(x);
+    const auto nan_mask = is_nan(xi);
+    const auto zero_mask = is_zero(xi);
+    const auto inf_mask = is_inf(xi);
     const auto sign_mask = aie::lt(xi, (int16_t)0);
     const auto basic_exception_mask = aie::mask<32>::from_uint32(
         nan_mask.to_uint32() | zero_mask.to_uint32() | inf_mask.to_uint32());
 
     aie::vector<bfloat16, 32> result = inv_aie2_bf16_unsafe(x);
-    aie::vector<int16_t, 32> result_i = aie::vector_cast<int16_t>(result);
-    aie::vector<int16_t, 32> result_abs_i =
-        aie::bit_and(result_i, aie::broadcast<int16_t, 32>(0x7FFF));
+    auto result_i = as_int16(result);
+    aie::vector<int16_t, 32> result_abs_i = get_abs(result_i);
     const auto overflow_mask = aie::eq(result_abs_i, (int16_t)INF_BF16);
     const auto nonzero_result_mask = aie::gt(result_abs_i, (int16_t)0);
     const auto subnormal_mask = aie::mask<32>::from_uint32(
@@ -257,7 +308,7 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
         sign_mask);
 
     if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), nan_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)NAN_BF16), nan_mask);
         result = aie::select(result, aie::vector_cast<bfloat16>(signed_inf_i), zero_mask);
         result = aie::select(result, aie::vector_cast<bfloat16>(signed_zero_i), inf_mask);
         result = aie::select(result, aie::vector_cast<bfloat16>(sat_max_i), finite_overflow_mask);
@@ -268,22 +319,24 @@ inline aie::vector<bfloat16, 32> inv_aie2_bf16(aie::vector<bfloat16, 32> x) {
 
 inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
                                                 aie::vector<bfloat16, 32> b) {
-    const auto a_cls = classify_bf16(a);
-    const auto b_cls = classify_bf16(b);
+    auto a_bits = as_int16(a);
+    auto b_bits = as_int16(b);
+    const auto a_nan_mask = is_nan(a_bits);
+    const auto b_nan_mask = is_nan(b_bits);
+    const auto a_inf_mask = is_inf(a_bits);
+    const auto b_inf_mask = is_inf(b_bits);
+    const auto a_zero_mask = is_zero(a_bits);
+    const auto b_zero_mask = is_zero(b_bits);
     const auto nan_mask = aie::mask<32>::from_uint32(
-        a_cls.nan_mask.to_uint32() | b_cls.nan_mask.to_uint32());
-    const auto a_inf_mask = aie::mask<32>::from_uint32(
-        a_cls.pos_inf_mask.to_uint32() | a_cls.neg_inf_mask.to_uint32());
-    const auto b_inf_mask = aie::mask<32>::from_uint32(
-        b_cls.pos_inf_mask.to_uint32() | b_cls.neg_inf_mask.to_uint32());
+        a_nan_mask.to_uint32() | b_nan_mask.to_uint32());
     const auto both_zero_mask = aie::mask<32>::from_uint32(
-        a_cls.zero_mask.to_uint32() & b_cls.zero_mask.to_uint32());
+        a_zero_mask.to_uint32() & b_zero_mask.to_uint32());
     const auto both_inf_mask = aie::mask<32>::from_uint32(
         a_inf_mask.to_uint32() & b_inf_mask.to_uint32());
     const auto div_by_zero_mask = aie::mask<32>::from_uint32(
-        (~a_cls.zero_mask.to_uint32()) & b_cls.zero_mask.to_uint32());
+        (~a_zero_mask.to_uint32()) & b_zero_mask.to_uint32());
     const auto raw_zero_result_mask = aie::mask<32>::from_uint32(
-        (a_cls.zero_mask.to_uint32() & ~b_cls.zero_mask.to_uint32()) |
+        (a_zero_mask.to_uint32() & ~b_zero_mask.to_uint32()) |
         (~a_inf_mask.to_uint32() & b_inf_mask.to_uint32()));
     const auto raw_inf_result_mask = aie::mask<32>::from_uint32(
         (a_inf_mask.to_uint32() & ~b_inf_mask.to_uint32()) |
@@ -297,9 +350,6 @@ inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
     const auto exception_mask = aie::mask<32>::from_uint32(
         invalid_mask.to_uint32() | zero_result_mask.to_uint32() | inf_result_mask.to_uint32());
     const bool has_exceptions = any_lane(exception_mask);
-
-    aie::vector<int16_t, 32> a_bits = aie::vector_cast<int16_t>(a);
-    aie::vector<int16_t, 32> b_bits = aie::vector_cast<int16_t>(b);
     const auto sign_mask = aie::lt(aie::bit_xor(a_bits, b_bits), (int16_t)0);
     aie::vector<int16_t, 32> signed_inf_i = aie::select(
         aie::broadcast<int16_t, 32>(INF_BF16),
@@ -312,7 +362,7 @@ inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
 
     aie::vector<bfloat16, 32> result = aie::mul(a, inv_aie2_bf16(b));
     if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)NAN_BF16), invalid_mask);
         result = aie::select(result, aie::vector_cast<bfloat16>(signed_zero_i), zero_result_mask);
         result = aie::select(result, aie::vector_cast<bfloat16>(signed_inf_i), inf_result_mask);
     }
@@ -321,119 +371,95 @@ inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a,
 
 // LOG
 
-inline aie::vector<bfloat16, 32> log2_finite_core_bf16(aie::vector<bfloat16, 32> x) {
-    const auto cls = classify_bf16(x);
+inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
     const aie::vector<bfloat16, 32> c0 = aie::broadcast<bfloat16, 32>(1.3594000154191375f);
     const aie::vector<bfloat16, 32> c1 = aie::broadcast<bfloat16, 32>(-0.6160347301047957f);
     const aie::vector<bfloat16, 32> c2 = aie::broadcast<bfloat16, 32>(0.36865258341573437f);
+    auto xi = as_int16(x);
+
+    // Handle subnormals
+    const auto subnormal_mask = is_subnormal(xi);
     const aie::vector<bfloat16, 32> x_subnormal_scaled =
         aie::to_vector<bfloat16>(aie::mul(x, (bfloat16)256.0f));
     const aie::vector<bfloat16, 32> x_scaled = aie::select(
         x,
         x_subnormal_scaled,
-        cls.subnormal_mask);
-    const aie::vector<int16_t, 32> exp_adjust = aie::select(
+        subnormal_mask);
+    aie::vector<int16_t, 32> exp_adjust = aie::select(
         aie::broadcast<int16_t, 32>(0),
         aie::broadcast<int16_t, 32>(-8),
-        cls.subnormal_mask);
+        subnormal_mask);
 
-    aie::vector<int16_t, 32> xi = aie::vector_cast<int16_t>(x_scaled);
-
-    aie::vector<int16_t, 32> exp_bits = aie::downshift(xi, 7);
-    aie::vector<int16_t, 32> exp_int = aie::add(
-        aie::sub(exp_bits, (int16_t)127),
-        exp_adjust);
+    // Core implementation
+    xi = as_int16(x_scaled);
+    aie::vector<int16_t, 32> exp_int = aie::add(get_exp(xi), exp_adjust);
 
     aie::vector<int16_t, 32> m_int = aie::bit_or(
-        aie::bit_and(xi, aie::broadcast<int16_t, 32>(0x007F)),
+        get_mant(xi),
         aie::broadcast<int16_t, 32>(0x3F80));
     aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int);
 
-    auto mask = aie::ge(m, (bfloat16)1.5f);
+    // Range adjustment
+    auto mask = aie_ge_fast_const(m, (bfloat16)1.5f);
+
     aie::vector<bfloat16, 32> m_half = aie::mul(m, (bfloat16)0.5f);
     aie::vector<int16_t, 32> m_int_scaled = aie::select(
         m_int,
         aie::vector_cast<int16_t>(m_half),
         mask);
     m = aie::vector_cast<bfloat16>(m_int_scaled);
+
     exp_int = aie::select(exp_int, aie::add(exp_int, (int16_t)1), mask);
 
+    // Quadratic Horner form.
     aie::vector<bfloat16, 32> m1 = aie::sub(m, (bfloat16)1.125f);
     aie::vector<bfloat16, 32> m2 = aie::sub(m, (bfloat16)1.0f);
-
     aie::accum<accfloat, 32> acc;
-    acc.from_vector(c1);
-    acc = aie::mac(acc, m1, c2);
+    acc.from_vector(c2);
+    acc = aie::mac(acc, m1, c1);
     aie::vector<bfloat16, 32> inner = acc.to_vector<bfloat16>();
-
-    acc.from_vector(c0);
-    acc = aie::mac(acc, m1, inner);
+    acc.from_vector(inner);
+    acc = aie::mac(acc, m1, c0);
     aie::vector<bfloat16, 32> y = acc.to_vector<bfloat16>();
 
     aie::vector<bfloat16, 32> poly_part = aie::mul(m2, y);
 
-    auto vec_f32 = aie::to_float(exp_int, 0);
-    aie::accum<accfloat, 32> acc_f32(vec_f32);
-    aie::vector<bfloat16, 32> exp_bf16 = acc_f32.to_vector<bfloat16>();
+    aie::vector<bfloat16, 32> exp_bf16 = int_to_bfloat16(exp_int);
 
     return aie::add(exp_bf16, poly_part);
 }
 
 inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
+    auto xi = as_int16(x);
+    const auto nan_mask = is_nan(xi);
+    const auto zero_mask = is_zero(xi);
+    const auto neg_inf_mask = is_inf_neg(xi);
+    const auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
+    const auto neg_mask = aie::mask<32>::from_uint32(
+        aie::lt(xi, (int16_t)0).to_uint32() &
+        ~zero_mask.to_uint32());
     const auto invalid_mask = aie::mask<32>::from_uint32(
-        cls.nan_mask.to_uint32() | cls.neg_mask.to_uint32() | cls.neg_inf_mask.to_uint32());
+        nan_mask.to_uint32() | neg_mask.to_uint32() | neg_inf_mask.to_uint32());
     const auto exception_mask = aie::mask<32>::from_uint32(
-        invalid_mask.to_uint32() | cls.zero_mask.to_uint32() | cls.pos_inf_mask.to_uint32());
+        invalid_mask.to_uint32() | zero_mask.to_uint32() | pos_inf_mask.to_uint32());
     const bool has_exceptions = any_lane(exception_mask);
     aie::vector<bfloat16, 32> x_safe = aie::select(x, (bfloat16)1.0f, exception_mask);
 
-    aie::vector<bfloat16,32> result = log2_finite_core_bf16(x_safe);
+    aie::vector<bfloat16,32> result = log2_aie2_bf16_unsafe(x_safe);
     if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
-        result = aie::select(result, bf16_broadcast(NEG_INF_BF16), cls.zero_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)NAN_BF16), invalid_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)NEG_INF_BF16), zero_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), pos_inf_mask);
     }
     return result;
 }
 
 inline aie::vector<bfloat16, 32> ln_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
-    const auto invalid_mask = aie::mask<32>::from_uint32(
-        cls.nan_mask.to_uint32() | cls.neg_mask.to_uint32() | cls.neg_inf_mask.to_uint32());
-    const auto exception_mask = aie::mask<32>::from_uint32(
-        invalid_mask.to_uint32() | cls.zero_mask.to_uint32() | cls.pos_inf_mask.to_uint32());
-    const bool has_exceptions = any_lane(exception_mask);
-    aie::vector<bfloat16, 32> x_safe = aie::select(x, (bfloat16)1.0f, exception_mask);
-
-    aie::vector<bfloat16, 32> result =
-        aie::mul(log2_finite_core_bf16(x_safe), (bfloat16)0.6931471805599453f);
-    if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
-        result = aie::select(result, bf16_broadcast(NEG_INF_BF16), cls.zero_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
-    }
-    return result;
+    return aie::mul(log2_aie2_bf16(x), (bfloat16)0.6931471805599453f);
 }
 
 inline aie::vector<bfloat16, 32> log10_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
-    const auto invalid_mask = aie::mask<32>::from_uint32(
-        cls.nan_mask.to_uint32() | cls.neg_mask.to_uint32() | cls.neg_inf_mask.to_uint32());
-    const auto exception_mask = aie::mask<32>::from_uint32(
-        invalid_mask.to_uint32() | cls.zero_mask.to_uint32() | cls.pos_inf_mask.to_uint32());
-    const bool has_exceptions = any_lane(exception_mask);
-    aie::vector<bfloat16, 32> x_safe = aie::select(x, (bfloat16)1.0f, exception_mask);
-
-    aie::vector<bfloat16, 32> result = aie::mul(
-        log2_finite_core_bf16(x_safe),
-        (bfloat16)0.3010299956639812f);
-    if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
-        result = aie::select(result, bf16_broadcast(NEG_INF_BF16), cls.zero_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
-    }
-    return result;
+    return aie::mul(log2_aie2_bf16(x), (bfloat16)0.3010299956639812f);
 }
 
 // EXP AND POW
@@ -447,29 +473,25 @@ inline aie::mask<32> overflow(aie::vector<bfloat16, 32> x) {
 }
 
 inline aie::vector<bfloat16, 32> exp2_finite_core_bf16(aie::vector<bfloat16, 32> x) {
-    x = flush_subnormal_to_zero(x);
     const aie::vector<bfloat16, 32> c0 = aie::broadcast<bfloat16, 32>(1.414140369779638f);
     const aie::vector<bfloat16, 32> c1 = aie::broadcast<bfloat16, 32>(0.9802301276020807f);
     const aie::vector<bfloat16, 32> c2 = aie::broadcast<bfloat16, 32>(0.3426560487585981f);
     const aie::vector<bfloat16, 32> c3 = aie::broadcast<bfloat16, 32>(0.07901851764808386f);
 
-    aie::vector<bfloat16, 32> n_f = floor_aie2_bf16(x);
-    aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(n_f);
+    x = flush_subnormal_to_zero(x);
+
+    aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(floor_aie2_bf16(x));
+    aie::vector<bfloat16, 32> n_f = int_to_bfloat16(n_i);
     aie::vector<bfloat16, 32> f = aie::sub(aie::sub(x, n_f), (bfloat16)0.5f);
-
     aie::accum<accfloat, 32> acc;
-    aie::vector<bfloat16, 32> f2 = aie::mul(f, f).to_vector<bfloat16>();
-
-    acc.from_vector(c2);
-    acc = aie::mac(acc, f, c3);
-    aie::vector<bfloat16, 32> p1 = acc.to_vector<bfloat16>();
-
-    acc.from_vector(c0);
+    acc.from_vector(c3);
+    acc = aie::mac(acc, f, c2);
+    aie::vector<bfloat16, 32> h2 = acc.to_vector<bfloat16>();
+    acc.from_vector(h2);
     acc = aie::mac(acc, f, c1);
-    aie::vector<bfloat16, 32> p0 = acc.to_vector<bfloat16>();
-
-    acc.from_vector(p0);
-    acc = aie::mac(acc, f2, p1);
+    aie::vector<bfloat16, 32> h1 = acc.to_vector<bfloat16>();
+    acc.from_vector(h1);
+    acc = aie::mac(acc, f, c0);
     aie::vector<bfloat16, 32> y = acc.to_vector<bfloat16>();
 
     aie::vector<int16_t, 32> exp_bits = aie::upshift(aie::add(n_i, (int16_t)127), 7);
@@ -478,131 +500,146 @@ inline aie::vector<bfloat16, 32> exp2_finite_core_bf16(aie::vector<bfloat16, 32>
     return result_acc.to_vector<bfloat16>();
 }
 
+inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
+    return exp2_finite_core_bf16(x);
+}
+
 inline aie::vector<bfloat16, 32> exp2_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
+    auto xi = as_int16(x);
+    const auto nan_mask = is_nan(xi);
+    const auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
+    const auto neg_inf_mask = is_inf_neg(xi);
     const auto uf_mask = underflow(x);
     const auto of_mask = overflow(x);
     const auto special_mask = aie::mask<32>::from_uint32(
         uf_mask.to_uint32() | of_mask.to_uint32() |
-        cls.nan_mask.to_uint32() | cls.pos_inf_mask.to_uint32() |
-        cls.neg_inf_mask.to_uint32());
+        nan_mask.to_uint32() | pos_inf_mask.to_uint32() |
+        neg_inf_mask.to_uint32());
     const bool has_exceptions = any_lane(special_mask);
     aie::vector<bfloat16, 32> x_safe =
         aie::select(x, (bfloat16)0.0f, special_mask);
 
-    aie::vector<bfloat16, 32> result = exp2_finite_core_bf16(x_safe);
+    aie::vector<bfloat16, 32> result = exp2_aie2_bf16_unsafe(x_safe);
     if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(0x0000), uf_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), of_mask);
-        result = aie::select(result, x, cls.nan_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), cls.neg_inf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), uf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), of_mask);
+        result = aie::select(result, x, nan_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), pos_inf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), neg_inf_mask);
     }
     return result;
 }
 
 inline aie::vector<bfloat16, 32> exp_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
-    const auto uf_mask = aie::lt(x, (bfloat16)-92.0f);
-    const auto of_mask = aie::gt(x, (bfloat16)88.5f);
+    auto xi = as_int16(x);
+    const auto zero_mask = is_zero(xi);
+    const auto nan_mask = is_nan(xi);
+    const auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
+    const auto neg_inf_mask = is_inf_neg(xi);
+    const auto uf_mask = aie_lt_fast_const(x, (bfloat16)-92.0f);
+    const auto of_mask = aie_gt_fast_const(x, (bfloat16)88.5f);
     const auto special_mask = aie::mask<32>::from_uint32(
-        uf_mask.to_uint32() | of_mask.to_uint32() | cls.zero_mask.to_uint32() |
-        cls.nan_mask.to_uint32() | cls.pos_inf_mask.to_uint32() |
-        cls.neg_inf_mask.to_uint32());
+        uf_mask.to_uint32() | of_mask.to_uint32() | zero_mask.to_uint32() |
+        nan_mask.to_uint32() | pos_inf_mask.to_uint32() |
+        neg_inf_mask.to_uint32());
     const bool has_exceptions = any_lane(special_mask);
     aie::vector<bfloat16, 32> x_safe =
         aie::select(x, (bfloat16)0.0f, special_mask);
 
     aie::accum<accfloat, 32> scaled_acc = aie::mul(x_safe, (bfloat16) LOG2_E);
-    aie::vector<bfloat16, 32> result =
-        exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
+    aie::vector<bfloat16, 32> result = exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
 
     if (has_exceptions) {
-        result = aie::select(result, x, cls.nan_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), uf_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), of_mask);
-        result = aie::select(result, (bfloat16)1.0f, cls.zero_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), cls.neg_inf_mask);
+        result = aie::select(result, x, nan_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), uf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), of_mask);
+        result = aie::select(result, (bfloat16)1.0f, zero_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), pos_inf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), neg_inf_mask);
     }
     return result;
 }
 
 inline aie::vector<bfloat16, 32> exp10_aie2_bf16(aie::vector<bfloat16, 32> x) {
-    auto cls = classify_bf16(x);
-    const auto uf_mask = aie::lt(x, (bfloat16)-37.9296875f);
-    const auto of_mask = aie::gt(x, (bfloat16)38.53125f);
+    auto xi = as_int16(x);
+    const auto zero_mask = is_zero(xi);
+    const auto nan_mask = is_nan(xi);
+    const auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
+    const auto neg_inf_mask = is_inf_neg(xi);
+    const auto uf_mask = aie_lt_fast_const(x, (bfloat16)-37.9296875f);
+    const auto of_mask = aie_gt_fast_const(x, (bfloat16)38.53125f);
     const auto special_mask = aie::mask<32>::from_uint32(
-        uf_mask.to_uint32() | of_mask.to_uint32() | cls.zero_mask.to_uint32() |
-        cls.nan_mask.to_uint32() | cls.pos_inf_mask.to_uint32() |
-        cls.neg_inf_mask.to_uint32());
+        uf_mask.to_uint32() | of_mask.to_uint32() | zero_mask.to_uint32() |
+        nan_mask.to_uint32() | pos_inf_mask.to_uint32() |
+        neg_inf_mask.to_uint32());
     const bool has_exceptions = any_lane(special_mask);
     aie::vector<bfloat16, 32> x_safe = aie::select(x, (bfloat16)0.0f, special_mask);
 
     aie::accum<accfloat, 32> scaled_acc = aie::mul(x_safe, (bfloat16) LOG2_10);
     aie::vector<bfloat16, 32> result = exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
     if (has_exceptions) {
-        result = aie::select(result, x, cls.nan_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), uf_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), of_mask);
-        result = aie::select(result, (bfloat16)1.0f, cls.zero_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), cls.pos_inf_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), cls.neg_inf_mask);
+        result = aie::select(result, x, nan_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), uf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), of_mask);
+        result = aie::select(result, (bfloat16)1.0f, zero_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), pos_inf_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), neg_inf_mask);
     }
     return result;
 }
 
 inline aie::vector<bfloat16, 32> pow_aie2_bf16(aie::vector<bfloat16, 32> base,
                                                 aie::vector<bfloat16, 32> exp) {
-    const auto base_cls = classify_bf16(base);
-    const auto exp_cls = classify_bf16(exp);
-    const auto base_inf_mask = aie::mask<32>::from_uint32(
-        base_cls.pos_inf_mask.to_uint32() | base_cls.neg_inf_mask.to_uint32());
-    const auto exp_inf_mask = aie::mask<32>::from_uint32(
-        exp_cls.pos_inf_mask.to_uint32() | exp_cls.neg_inf_mask.to_uint32());
+    auto base_i = as_int16(base);
+    auto exp_i = as_int16(exp);
+    const auto base_pos_inf_mask = aie::eq(base_i, (int16_t)INF_BF16);
+    const auto exp_pos_inf_mask = aie::eq(exp_i, (int16_t)INF_BF16);
+    const auto exp_neg_inf_mask = is_inf_neg(exp_i);
     const auto nan_mask = aie::mask<32>::from_uint32(
-        base_cls.nan_mask.to_uint32() | exp_cls.nan_mask.to_uint32());
+        is_nan(base_i).to_uint32() | is_nan(exp_i).to_uint32());
+    const auto zero_base_mask = is_zero(base_i);
+    const auto zero_exp_mask = is_zero(exp_i);
     const auto neg_base_mask = aie::mask<32>::from_uint32(
-        base_cls.neg_mask.to_uint32() & ~base_cls.zero_mask.to_uint32());
-    const auto zero_exp_mask = exp_cls.zero_mask;
-    const auto zero_base_mask = base_cls.zero_mask;
-    const auto pos_exp_mask = aie::gt(exp, (bfloat16)0.0f);
-    const auto neg_exp_mask = aie::lt(exp, (bfloat16)0.0f);
-    const auto one_base_mask = aie::eq(base, (bfloat16)1.0f);
-    const auto gt_one_base_mask = aie::gt(base, (bfloat16)1.0f);
+        aie::lt(base_i, (int16_t)0).to_uint32() & ~zero_base_mask.to_uint32());
+    const auto pos_exp_mask = aie_gt_fast_const(exp, (bfloat16)0.0f);
+    const auto neg_exp_mask = aie_lt_fast_const(exp, (bfloat16)0.0f);
+    const auto one_base_mask = aie_eq_fast_const(base, (bfloat16)1.0f);
+    const auto gt_one_base_mask = aie_gt_fast_const(base, (bfloat16)1.0f);
     const auto between_zero_one_mask = aie::mask<32>::from_uint32(
-        aie::gt(base, (bfloat16)0.0f).to_uint32() &
-        aie::lt(base, (bfloat16)1.0f).to_uint32());
+        aie_gt_fast_const(base, (bfloat16)0.0f).to_uint32() &
+        aie_lt_fast_const(base, (bfloat16)1.0f).to_uint32());
     const auto invalid_mask = aie::mask<32>::from_uint32(
         nan_mask.to_uint32() | neg_base_mask.to_uint32());
     const auto zero_result_mask = aie::mask<32>::from_uint32(
         (zero_base_mask.to_uint32() & pos_exp_mask.to_uint32()) |
-        (base_cls.pos_inf_mask.to_uint32() & neg_exp_mask.to_uint32()) |
-        (exp_cls.pos_inf_mask.to_uint32() & between_zero_one_mask.to_uint32()) |
-        (exp_cls.neg_inf_mask.to_uint32() & gt_one_base_mask.to_uint32()));
+        (base_pos_inf_mask.to_uint32() & neg_exp_mask.to_uint32()) |
+        (exp_pos_inf_mask.to_uint32() & between_zero_one_mask.to_uint32()) |
+        (exp_neg_inf_mask.to_uint32() & gt_one_base_mask.to_uint32()));
     const auto inf_result_mask = aie::mask<32>::from_uint32(
         (zero_base_mask.to_uint32() & neg_exp_mask.to_uint32()) |
-        (base_cls.pos_inf_mask.to_uint32() & pos_exp_mask.to_uint32()) |
-        (exp_cls.pos_inf_mask.to_uint32() & gt_one_base_mask.to_uint32()) |
-        (exp_cls.neg_inf_mask.to_uint32() & between_zero_one_mask.to_uint32()));
+        (base_pos_inf_mask.to_uint32() & pos_exp_mask.to_uint32()) |
+        (exp_pos_inf_mask.to_uint32() & gt_one_base_mask.to_uint32()) |
+        (exp_neg_inf_mask.to_uint32() & between_zero_one_mask.to_uint32()));
+    const auto exp_inf_mask = aie::mask<32>::from_uint32(
+        exp_pos_inf_mask.to_uint32() | exp_neg_inf_mask.to_uint32());
     const auto one_result_mask = aie::mask<32>::from_uint32(
         zero_exp_mask.to_uint32() |
         one_base_mask.to_uint32() |
         (exp_inf_mask.to_uint32() & one_base_mask.to_uint32()));
     const auto special_mask = aie::mask<32>::from_uint32(
         invalid_mask.to_uint32() | zero_result_mask.to_uint32() |
-        inf_result_mask.to_uint32() | one_result_mask.to_uint32() |
-        base_inf_mask.to_uint32() | exp_inf_mask.to_uint32());
+        inf_result_mask.to_uint32() | one_result_mask.to_uint32());
     const bool has_exceptions = any_lane(special_mask);
     aie::vector<bfloat16, 32> base_safe = aie::select(base, (bfloat16)1.0f, special_mask);
     aie::vector<bfloat16, 32> exp_safe = aie::select(exp, (bfloat16)0.0f, special_mask);
 
-    aie::vector<bfloat16, 32> result =
-        exp2_aie2_bf16(aie::mul(exp_safe, log2_aie2_bf16(base_safe)));
+    aie::accum<accfloat, 32> scaled_acc =
+        aie::mul(exp_safe, log2_aie2_bf16_unsafe(base_safe));
+    aie::vector<bfloat16, 32> result = exp2_aie2_bf16_unsafe(scaled_acc.to_vector<bfloat16>());
     if (has_exceptions) {
-        result = aie::select(result, bf16_broadcast(NAN_BF16), invalid_mask);
-        result = aie::select(result, bf16_broadcast(0x0000), zero_result_mask);
-        result = aie::select(result, bf16_broadcast(INF_BF16), inf_result_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)NAN_BF16), invalid_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)0x0000), zero_result_mask);
+        result = aie::select(result, aie::broadcast<bfloat16, 32>((bfloat16)INF_BF16), inf_result_mask);
         result = aie::select(result, (bfloat16)1.0f, one_result_mask);
     }
     return result;
