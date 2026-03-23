@@ -6,6 +6,11 @@
 #define LOG2_E 1.4426950408889634f
 #define LOG2_10 3.321928094887362f
 
+// Bfloat16 MASKS
+#define SIGN_MASK_BF16 0x8000
+#define EXP_MASK_BF16 0x7F80
+#define MANT_MASK_BF16 0x007F
+
 // Bfloat16 Special Values (16-bit)
 #define INF_BF16         0x7F80
 #define NEG_INF_BF16     0xFF80
