@@ -221,6 +221,7 @@ ceil_aie2_bf16(aie::vector<bfloat16, 32> x) {
 // INVERSE (CORE)
 // ============================================================
 
+
 inline aie::vector<bfloat16, 32>
 inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
 {
@@ -305,6 +306,7 @@ inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
     aie::vector<bfloat16, 32> result = aie::mul(y, recip_scale);
     return result;
 }
+
 
 inline aie::vector<bfloat16, 32>
 inv_aie2_bf16(aie::vector<bfloat16, 32> x)

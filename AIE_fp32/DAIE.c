@@ -115,17 +115,11 @@ horner_bf16(aie::vector<bfloat16, 8> x,
     return y;
 }
 
-#ifndef DAIE_INV_POLY_GRADE
 #define DAIE_INV_POLY_GRADE 2
-#endif
 
-#ifndef DAIE_LOG2_POLY_GRADE
-#define DAIE_LOG2_POLY_GRADE 2
-#endif
+#define DAIE_LOG2_POLY_GRADE 100
 
-#ifndef DAIE_EXP2_POLY_GRADE
-#define DAIE_EXP2_POLY_GRADE 2
-#endif
+#define DAIE_EXP2_POLY_GRADE 4
 
 // ============================================================
 // FAST COMPARISONS (OPTIMIZED)
