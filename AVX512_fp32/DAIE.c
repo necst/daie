@@ -1,5 +1,27 @@
 #include "DAIE.h"
 
+#ifndef DAIE_INV_POLY_GRADE
+#define DAIE_INV_POLY_GRADE 10
+#endif
+
+#ifndef DAIE_LOG2_POLY_GRADE
+#define DAIE_LOG2_POLY_GRADE 8
+#endif
+
+#ifndef DAIE_EXP2_POLY_GRADE
+#define DAIE_EXP2_POLY_GRADE 6
+#endif
+
+#define DAIE_ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+static inline __m512 horner_avx512(__m512 z, const __m512 *c, int n) {
+    __m512 y = c[n - 1];
+    for (int i = n - 2; i >= 0; --i) {
+        y = _mm512_fmadd_ps(z, y, c[i]);
+    }
+    return y;
+}
+
 __m512 round_avx512(__m512 x) {
     return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
 }
@@ -13,18 +35,111 @@ __m512 ceil_avx512(__m512 x) {
 }
 
 __m512 inv_avx512_unsafe(__m512 x) {
-    const __m512 c0 = _mm512_set1_ps(0.6666666660510323f);
-    const __m512 c1 = _mm512_set1_ps(-0.4444444415975372f);
-    const __m512 c2 = _mm512_set1_ps(0.29629648649158374f);
-    const __m512 c3 = _mm512_set1_ps(-0.19753120220631673f);
-    const __m512 c4 = _mm512_set1_ps(0.13167786271017856f);
-    const __m512 c5 = _mm512_set1_ps(-0.08778017153381379f);
-    const __m512 c6 = _mm512_set1_ps(0.05869430665632221f);
-    const __m512 c7 = _mm512_set1_ps(-0.039178803302227234f);
-    const __m512 c8 = _mm512_set1_ps(0.02470066621040798f);
-    const __m512 c9 = _mm512_set1_ps(-0.016259052660005616f);
-    const __m512 c10 = _mm512_set1_ps(0.016135657605282863f);
-    const __m512 c11 = _mm512_set1_ps(-0.011074939861120285f);
+    // Per-grade winners from Polynomials/inv.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // on float32 inputs across the polynomial domain x in [-0.5, 0.5).
+#if DAIE_INV_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 1.24e+05, mean ULP 7.71e+04)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6642146345163362f),
+        _mm512_set1_ps(-0.4852723651554719f),
+        _mm512_set1_ps(0.34313509114629925f),
+    };
+#elif DAIE_INV_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 4.23e+04, mean ULP 1.34e+04)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6654767382082123f),
+        _mm512_set1_ps(-0.44112703452036406f),
+        _mm512_set1_ps(0.333036293135452f),
+        _mm512_set1_ps(-0.23548896110588907f),
+    };
+#elif DAIE_INV_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 3.64e+03, mean ULP 2.30e+03)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6667388541483855f),
+        _mm512_set1_ps(-0.4424263198400183f),
+        _mm512_set1_ps(0.29264008129383295f),
+        _mm512_set1_ps(-0.22855824990562112f),
+        _mm512_set1_ps(0.1616167683347064f),
+    };
+#elif DAIE_INV_POLY_GRADE == 5
+    // MinMax ULP loss (max ULP 1.16e+03, mean ULP 395)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6667017344515322f),
+        _mm512_set1_ps(-0.4445915401050485f),
+        _mm512_set1_ps(0.29382894784518937f),
+        _mm512_set1_ps(-0.1939056598385931f),
+        _mm512_set1_ps(0.1568601991404537f),
+        _mm512_set1_ps(-0.11091220897654382f),
+    };
+#elif DAIE_INV_POLY_GRADE == 6
+    // MinMax ULP loss (max ULP 109, mean ULP 67.9)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6666645721775405f),
+        _mm512_set1_ps(-0.44452816538676493f),
+        _mm512_set1_ps(0.2965047631480534f),
+        _mm512_set1_ps(-0.19492182557368729f),
+        _mm512_set1_ps(0.1283142528378881f),
+        _mm512_set1_ps(-0.10765783776294478f),
+        _mm512_set1_ps(0.07613395766442098f),
+    };
+#elif DAIE_INV_POLY_GRADE == 7
+    // MinMax ULP loss (max ULP 21, mean ULP 11.7)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6666656350756186f),
+        _mm512_set1_ps(-0.44443845358366596f),
+        _mm512_set1_ps(0.29642584725803284f),
+        _mm512_set1_ps(-0.19778956163949454f),
+        _mm512_set1_ps(0.12915716458039636f),
+        _mm512_set1_ps(-0.08473303648901227f),
+        _mm512_set1_ps(0.07388771857247986f),
+        _mm512_set1_ps(-0.05237376238160081f),
+    };
+#elif DAIE_INV_POLY_GRADE == 8
+    // MinMax ULP loss (max ULP 5, mean ULP 2.02)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6666667364911265f),
+        _mm512_set1_ps(-0.4444411212163647f),
+        _mm512_set1_ps(0.29628728904363993f),
+        _mm512_set1_ps(-0.19770040907490463f),
+        _mm512_set1_ps(0.13193140835339282f),
+        _mm512_set1_ps(-0.0854456586569397f),
+        _mm512_set1_ps(0.05612964065536771f),
+        _mm512_set1_ps(-0.050757124266086286f),
+        _mm512_set1_ps(0.03550781890908427f),
+    };
+#elif DAIE_INV_POLY_GRADE == 9
+    // MinMax ULP loss (max ULP 2, mean ULP 0.444)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6666666992132317f),
+        _mm512_set1_ps(-0.4444448490485615f),
+        _mm512_set1_ps(0.2962898864239449f),
+        _mm512_set1_ps(-0.19751095195948487f),
+        _mm512_set1_ps(0.13188352507670678f),
+        _mm512_set1_ps(-0.08811431425172152f),
+        _mm512_set1_ps(0.05643274313034199f),
+        _mm512_set1_ps(-0.03670849155377876f),
+        _mm512_set1_ps(0.03489556054663559f),
+        _mm512_set1_ps(-0.02474858660937301f),
+    };
+#elif DAIE_INV_POLY_GRADE == 10
+    // Relative Error loss (max ULP 2, mean ULP 0.256)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.6666666672283744f),
+        _mm512_set1_ps(-0.44444452074842367f),
+        _mm512_set1_ps(0.29629622243492876f),
+        _mm512_set1_ps(-0.1975241835870248f),
+        _mm512_set1_ps(0.13168714056964162f),
+        _mm512_set1_ps(-0.0879514879714682f),
+        _mm512_set1_ps(0.05858187017602723f),
+        _mm512_set1_ps(-0.03749288684394817f),
+        _mm512_set1_ps(0.02525089207878952f),
+        _mm512_set1_ps(-0.023450629435667777f),
+        _mm512_set1_ps(0.015200926829968665f),
+    };
+#else
+#error "Unsupported DAIE_INV_POLY_GRADE"
+#endif
 
     const __m512 abs_overflow_cutoff = _mm512_set1_ps(2.9387358770557188e-39f); /* 1 / FLT_MAX */
 
@@ -51,18 +166,7 @@ __m512 inv_avx512_unsafe(__m512 x) {
     __m512i sign_i = _mm512_and_si512(xi, sign_mask);
 
     __m512 z = _mm512_sub_ps(m, _mm512_set1_ps(1.5f));
-    __m512 y = c11;
-    y = _mm512_fmadd_ps(z, y, c10);
-    y = _mm512_fmadd_ps(z, y, c9);
-    y = _mm512_fmadd_ps(z, y, c8);
-    y = _mm512_fmadd_ps(z, y, c7);
-    y = _mm512_fmadd_ps(z, y, c6);
-    y = _mm512_fmadd_ps(z, y, c5);
-    y = _mm512_fmadd_ps(z, y, c4);
-    y = _mm512_fmadd_ps(z, y, c3);
-    y = _mm512_fmadd_ps(z, y, c2);
-    y = _mm512_fmadd_ps(z, y, c1);
-    y = _mm512_fmadd_ps(z, y, c0);
+    __m512 y = horner_avx512(z, coeffs, DAIE_ARRAY_LEN(coeffs));
 
     __m512 result = _mm512_mul_ps(y, recip_scale);
     __m512i result_i = _mm512_xor_si512(_mm512_castps_si512(result), sign_i);
@@ -140,15 +244,112 @@ __m512 div_avx512(__m512 a, __m512 b) {
 }
 
 __m512 log2_avx512_unsafe(__m512 x) {
-    const __m512 c0 = _mm512_set1_ps(1.3594000154191375f);
-    const __m512 c1 = _mm512_set1_ps(-0.6160347301047957f);
-    const __m512 c2 = _mm512_set1_ps(0.36865258341573437f);
-    const __m512 c3 = _mm512_set1_ps(-0.24729493646558984f);
-    const __m512 c4 = _mm512_set1_ps(0.1765999446581687f);
-    const __m512 c5 = _mm512_set1_ps(-0.1293732937214226f);
-    const __m512 c6 = _mm512_set1_ps(0.09822034383247866f);
-    const __m512 c7 = _mm512_set1_ps(-0.0949582401640494f);
-    const __m512 c8 = _mm512_set1_ps(0.07728237402407921f);
+    // Per-grade winners from Polynomials/log_fit.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // through the full reconstruction (m-1) * P(m-1.125) + e on float32
+    // inputs across x in [1e-9, 64).
+#if DAIE_LOG2_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 5.82e+04, mean ULP 1.45e+03)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.3584114154453202f),
+        _mm512_set1_ps(-0.6438678101774133f),
+        _mm512_set1_ps(0.40267437392727523f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 7.69e+03, mean ULP 204)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.358915547000179f),
+        _mm512_set1_ps(-0.6145405693664844f),
+        _mm512_set1_ps(0.39550021444423517f),
+        _mm512_set1_ps(-0.27799294718279943f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 1.04e+03, mean ULP 28.9)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.3594208669943908f),
+        _mm512_set1_ps(-0.6151193473540502f),
+        _mm512_set1_ps(0.3667650653908759f),
+        _mm512_set1_ps(-0.2725046486184034f),
+        _mm512_set1_ps(0.20430923680332408f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 5
+    // MinMax ULP loss (max ULP 161, mean ULP 4.35)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.359410186889399f),
+        _mm512_set1_ps(-0.6160854897927822f),
+        _mm512_set1_ps(0.3673728336113059f),
+        _mm512_set1_ps(-0.24502720083282367f),
+        _mm512_set1_ps(0.19998870110492614f),
+        _mm512_set1_ps(-0.1562997015839417f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 6
+    // MinMax ULP loss (max ULP 25, mean ULP 0.646)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.359399607177969f),
+        _mm512_set1_ps(-0.6160640238215058f),
+        _mm512_set1_ps(0.36873262751890673f),
+        _mm512_set1_ps(-0.24563870191775505f),
+        _mm512_set1_ps(0.17416843415713001f),
+        _mm512_set1_ps(-0.15282508486297341f),
+        _mm512_set1_ps(0.1224840100600436f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 7
+    // MinMax ULP loss (max ULP 5, mean ULP 0.107)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.3593997889816174f),
+        _mm512_set1_ps(-0.6160337771559554f),
+        _mm512_set1_ps(0.3687056933868461f),
+        _mm512_set1_ps(-0.2473634072784432f),
+        _mm512_set1_ps(0.17468683050182676f),
+        _mm512_set1_ps(-0.128353014741034f),
+        _mm512_set1_ps(0.1200141901402579f),
+        _mm512_set1_ps(-0.09919049161686477f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 8
+    // Standard L2 loss (max ULP 1, mean ULP 0.0137)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.359400015419376f),
+        _mm512_set1_ps(-0.6160347301014202f),
+        _mm512_set1_ps(0.3686525833546135f),
+        _mm512_set1_ps(-0.24729493667704086f),
+        _mm512_set1_ps(0.17659994703263662f),
+        _mm512_set1_ps(-0.12937329046230928f),
+        _mm512_set1_ps(0.09822031471220295f),
+        _mm512_set1_ps(-0.09495825436555692f),
+        _mm512_set1_ps(0.07728248455800077f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 9
+    // Relative Error loss (max ULP 1, mean ULP 0.0019)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.35940001531222f),
+        _mm512_set1_ps(-0.6160353586029559f),
+        _mm512_set1_ps(0.36865261105705116f),
+        _mm512_set1_ps(-0.247229408569276f),
+        _mm512_set1_ps(0.1765988566543205f),
+        _mm512_set1_ps(-0.13119009746591212f),
+        _mm512_set1_ps(0.09823381361043564f),
+        _mm512_set1_ps(-0.07650624384981448f),
+        _mm512_set1_ps(0.07723089601300454f),
+        _mm512_set1_ps(-0.06194892773833945f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 10
+    // Relative Error loss (max ULP 1, mean ULP 0.00048)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.3594000115488503f),
+        _mm512_set1_ps(-0.6160353753415031f),
+        _mm512_set1_ps(0.36865409656571996f),
+        _mm512_set1_ps(-0.24722764996197658f),
+        _mm512_set1_ps(0.17650671840518653f),
+        _mm512_set1_ps(-0.13123911841646874f),
+        _mm512_set1_ps(0.1002086449734943f),
+        _mm512_set1_ps(-0.07600639833851829f),
+        _mm512_set1_ps(0.060117596108324414f),
+        _mm512_set1_ps(-0.0636321642199026f),
+        _mm512_set1_ps(0.051525622030943484f),
+    };
+#else
+#error "Unsupported DAIE_LOG2_POLY_GRADE"
+#endif
 
     __m512i xi = _mm512_castps_si512(x);
 
@@ -169,15 +370,7 @@ __m512 log2_avx512_unsafe(__m512 x) {
 
     __m512 m1 = _mm512_sub_ps(m, _mm512_set1_ps(1.125f));
     __m512 m2 = _mm512_sub_ps(m, _mm512_set1_ps(1.0f));
-    __m512 y = c8;
-    y = _mm512_fmadd_ps(m1, y, c7);
-    y = _mm512_fmadd_ps(m1, y, c6);
-    y = _mm512_fmadd_ps(m1, y, c5);
-    y = _mm512_fmadd_ps(m1, y, c4);
-    y = _mm512_fmadd_ps(m1, y, c3);
-    y = _mm512_fmadd_ps(m1, y, c2);
-    y = _mm512_fmadd_ps(m1, y, c1);
-    y = _mm512_fmadd_ps(m1, y, c0);
+    __m512 y = horner_avx512(m1, coeffs, DAIE_ARRAY_LEN(coeffs));
 
     y = _mm512_mul_ps(y, m2);
     __m512 exp_f = _mm512_cvtepi32_ps(exp_i);
@@ -225,13 +418,112 @@ __m512 log10_avx512(__m512 x) {
 }
 
 __m512 exp2_finite_core_avx512(__m512 x) {
-    const __m512 c0 = _mm512_set1_ps(1.0000000009205865f);
-    const __m512 c1 = _mm512_set1_ps(0.6931471987867075f);
-    const __m512 c2 = _mm512_set1_ps(0.24022645473517548f);
-    const __m512 c3 = _mm512_set1_ps(0.055503426375678275f);
-    const __m512 c4 = _mm512_set1_ps(0.009618644332619244f);
-    const __m512 c5 = _mm512_set1_ps(0.0013394642556782783f);
-    const __m512 c6 = _mm512_set1_ps(0.00015298072866746782f);
+    // Per-grade winners from Polynomials/exp_fit.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // through the full reconstruction ldexp(P(f), k) on float32 inputs
+    // across x in [-10, 10].
+#if DAIE_EXP2_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 1.98e+04, mean ULP 1.26e+04)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.000836353724743f),
+        _mm512_set1_ps(0.7035694388244741f),
+        _mm512_set1_ps(0.23693439403334715f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 940, mean ULP 556)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.9999470637628334f),
+        _mm512_set1_ps(0.6933140673942688f),
+        _mm512_set1_ps(0.24251632423254268f),
+        _mm512_set1_ps(0.05494635431319906f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 30, mean ULP 19.3)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.9999983692773343f),
+        _mm512_set1_ps(0.6931215842233303f),
+        _mm512_set1_ps(0.24025921836718736f),
+        _mm512_set1_ps(0.055919355639746454f),
+        _mm512_set1_ps(0.009537633374043095f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 5
+    // Relative Error loss (max ULP 2, mean ULP 0.479)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.0000000491573167f),
+        _mm512_set1_ps(0.6931470024910387f),
+        _mm512_set1_ps(0.24022224318570823f),
+        _mm512_set1_ps(0.05550712689856725f),
+        _mm512_set1_ps(0.009670173673823789f),
+        _mm512_set1_ps(0.0013260692372914485f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 6
+    // ULP Norm loss (max ULP 1, mean ULP 0.0125)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.0000000009205865f),
+        _mm512_set1_ps(0.6931471987867075f),
+        _mm512_set1_ps(0.24022645473518137f),
+        _mm512_set1_ps(0.055503426375677956f),
+        _mm512_set1_ps(0.009618644332551298f),
+        _mm512_set1_ps(0.0013394642556774307f),
+        _mm512_set1_ps(0.00015298072886107543f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 7
+    // Standard L2 loss (max ULP 1, mean ULP 0.00638)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.999999999971843f),
+        _mm512_set1_ps(0.6931471805498189f),
+        _mm512_set1_ps(0.2402265110130021f),
+        _mm512_set1_ps(0.05550410926178996f),
+        _mm512_set1_ps(0.009618039947860242f),
+        _mm512_set1_ps(0.00133334645795215f),
+        _mm512_set1_ps(0.00015465311588511637f),
+        _mm512_set1_ps(1.53064376311172e-05f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 8
+    // MinMax ULP loss (max ULP 1, mean ULP 0.00634)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.0000000000000067f),
+        _mm512_set1_ps(0.6931471805636874f),
+        _mm512_set1_ps(0.24022650706906284f),
+        _mm512_set1_ps(0.055504104719190726f),
+        _mm512_set1_ps(0.0096180855129204f),
+        _mm512_set1_ps(0.001333411348213362f),
+        _mm512_set1_ps(0.0001545377186837648f),
+        _mm512_set1_ps(1.5116897834166167e-05f),
+        _mm512_set1_ps(0.0f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 9
+    // Standard L2 loss (max ULP 1, mean ULP 0.00644)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(1.0000000000000093f),
+        _mm512_set1_ps(0.6931471805599485f),
+        _mm512_set1_ps(0.24022650695703002f),
+        _mm512_set1_ps(0.055504108664540946f),
+        _mm512_set1_ps(0.00961812917942696f),
+        _mm512_set1_ps(0.0013333558214734655f),
+        _mm512_set1_ps(0.0001540344423978904f),
+        _mm512_set1_ps(1.525266651338968e-05f),
+        _mm512_set1_ps(1.3257317008303734e-06f),
+        _mm512_set1_ps(1.0206869841088854e-07f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 10
+    // Standard L2 loss (max ULP 1, mean ULP 0.00644)
+    const __m512 coeffs[] = {
+        _mm512_set1_ps(0.9999999999999994f),
+        _mm512_set1_ps(0.6931471805599496f),
+        _mm512_set1_ps(0.2402265069592007f),
+        _mm512_set1_ps(0.055504108664398f),
+        _mm512_set1_ps(0.00961812910371507f),
+        _mm512_set1_ps(0.0013333558232886814f),
+        _mm512_set1_ps(0.00015403535462731372f),
+        _mm512_set1_ps(1.5252658473872881e-05f),
+        _mm512_set1_ps(1.3212866433211071e-06f),
+        _mm512_set1_ps(1.0208106800692172e-07f),
+        _mm512_set1_ps(7.528943674936597e-09f),
+    };
+#else
+#error "Unsupported DAIE_EXP2_POLY_GRADE"
+#endif
 
     const __m512 zero = _mm512_setzero_ps();
     const __m512 two = _mm512_set1_ps(2.0f);
@@ -247,13 +539,7 @@ __m512 exp2_finite_core_avx512(__m512 x) {
     __mmask16 subnorm_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(-126.0f), _CMP_LT_OQ) & ~zero_mask;
     __mmask16 high_boundary_mask = _mm512_cmpeq_epi32_mask(n_i, _mm512_set1_epi32(128)) & ~inf_mask;
 
-    __m512 y = c6;
-    y = _mm512_fmadd_ps(y, f, c5);
-    y = _mm512_fmadd_ps(y, f, c4);
-    y = _mm512_fmadd_ps(y, f, c3);
-    y = _mm512_fmadd_ps(y, f, c2);
-    y = _mm512_fmadd_ps(y, f, c1);
-    y = _mm512_fmadd_ps(y, f, c0);
+    __m512 y = horner_avx512(f, coeffs, DAIE_ARRAY_LEN(coeffs));
 
     __m512i n_clamped = _mm512_mask_mov_epi32(n_i, subnorm_mask, _mm512_set1_epi32(-126));
     n_clamped = _mm512_mask_mov_epi32(n_clamped, high_boundary_mask | inf_mask, _mm512_set1_epi32(127));
@@ -281,7 +567,7 @@ __m512 exp2_avx512_unsafe(__m512 x) {
 }
 
 __m512 exp_avx512_unsafe(__m512 x) {
-    return exp2_avx512_unsafe(x);
+    return exp2_avx512_unsafe(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
 }
 
 __m512 exp2_avx512(__m512 x) {
@@ -314,7 +600,7 @@ __m512 exp2_avx512(__m512 x) {
 }
 
 __m512 exp_avx512(__m512 x) {
-    return exp2_avx512(x);
+    return exp2_avx512(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
 }
 
 __m512 exp10_avx512(__m512 x) {

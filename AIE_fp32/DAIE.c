@@ -46,7 +46,7 @@ horner_fp32(aie::vector<float, 8> x,
 }
 
 #ifndef DAIE_INV_POLY_GRADE
-#define DAIE_INV_POLY_GRADE 11
+#define DAIE_INV_POLY_GRADE 10
 #endif
 
 #ifndef DAIE_LOG2_POLY_GRADE
@@ -188,20 +188,107 @@ inline aie::vector<float, 8> ceil_aie2_bf16(aie::vector<float, 8> x) {
 // ============================================================
 
 inline aie::vector<float, 8> inv_aie2_bf16_unsafe(aie::vector<float, 8> x) {
-#if DAIE_INV_POLY_GRADE == 11
+    // Per-grade winners from Polynomials/inv.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // on float32 inputs across the polynomial domain x in [-0.5, 0.5).
+#if DAIE_INV_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 1.24e+05, mean ULP 7.71e+04)
     const aie::vector<float, 8> coeffs[] = {
-        aie::broadcast<float, 8>(0.6666666660510323f),
-        aie::broadcast<float, 8>(-0.4444444415975372f),
-        aie::broadcast<float, 8>(0.29629648649158374f),
-        aie::broadcast<float, 8>(-0.19753120220631673f),
-        aie::broadcast<float, 8>(0.13167786271017856f),
-        aie::broadcast<float, 8>(-0.08778017153381379f),
-        aie::broadcast<float, 8>(0.05869430665632221f),
-        aie::broadcast<float, 8>(-0.039178803302227234f),
-        aie::broadcast<float, 8>(0.02470066621040798f),
-        aie::broadcast<float, 8>(-0.016259052660005616f),
-        aie::broadcast<float, 8>(0.016135657605282863f),
-        aie::broadcast<float, 8>(-0.011074939861120285f),
+        aie::broadcast<float, 8>(0.6642146345163362f),
+        aie::broadcast<float, 8>(-0.4852723651554719f),
+        aie::broadcast<float, 8>(0.34313509114629925f),
+    };
+#elif DAIE_INV_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 4.23e+04, mean ULP 1.34e+04)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6654767382082123f),
+        aie::broadcast<float, 8>(-0.44112703452036406f),
+        aie::broadcast<float, 8>(0.333036293135452f),
+        aie::broadcast<float, 8>(-0.23548896110588907f),
+    };
+#elif DAIE_INV_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 3.64e+03, mean ULP 2.30e+03)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6667388541483855f),
+        aie::broadcast<float, 8>(-0.4424263198400183f),
+        aie::broadcast<float, 8>(0.29264008129383295f),
+        aie::broadcast<float, 8>(-0.22855824990562112f),
+        aie::broadcast<float, 8>(0.1616167683347064f),
+    };
+#elif DAIE_INV_POLY_GRADE == 5
+    // MinMax ULP loss (max ULP 1.16e+03, mean ULP 395)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6667017344515322f),
+        aie::broadcast<float, 8>(-0.4445915401050485f),
+        aie::broadcast<float, 8>(0.29382894784518937f),
+        aie::broadcast<float, 8>(-0.1939056598385931f),
+        aie::broadcast<float, 8>(0.1568601991404537f),
+        aie::broadcast<float, 8>(-0.11091220897654382f),
+    };
+#elif DAIE_INV_POLY_GRADE == 6
+    // MinMax ULP loss (max ULP 109, mean ULP 67.9)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6666645721775405f),
+        aie::broadcast<float, 8>(-0.44452816538676493f),
+        aie::broadcast<float, 8>(0.2965047631480534f),
+        aie::broadcast<float, 8>(-0.19492182557368729f),
+        aie::broadcast<float, 8>(0.1283142528378881f),
+        aie::broadcast<float, 8>(-0.10765783776294478f),
+        aie::broadcast<float, 8>(0.07613395766442098f),
+    };
+#elif DAIE_INV_POLY_GRADE == 7
+    // MinMax ULP loss (max ULP 21, mean ULP 11.7)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6666656350756186f),
+        aie::broadcast<float, 8>(-0.44443845358366596f),
+        aie::broadcast<float, 8>(0.29642584725803284f),
+        aie::broadcast<float, 8>(-0.19778956163949454f),
+        aie::broadcast<float, 8>(0.12915716458039636f),
+        aie::broadcast<float, 8>(-0.08473303648901227f),
+        aie::broadcast<float, 8>(0.07388771857247986f),
+        aie::broadcast<float, 8>(-0.05237376238160081f),
+    };
+#elif DAIE_INV_POLY_GRADE == 8
+    // MinMax ULP loss (max ULP 5, mean ULP 2.02)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6666667364911265f),
+        aie::broadcast<float, 8>(-0.4444411212163647f),
+        aie::broadcast<float, 8>(0.29628728904363993f),
+        aie::broadcast<float, 8>(-0.19770040907490463f),
+        aie::broadcast<float, 8>(0.13193140835339282f),
+        aie::broadcast<float, 8>(-0.0854456586569397f),
+        aie::broadcast<float, 8>(0.05612964065536771f),
+        aie::broadcast<float, 8>(-0.050757124266086286f),
+        aie::broadcast<float, 8>(0.03550781890908427f),
+    };
+#elif DAIE_INV_POLY_GRADE == 9
+    // MinMax ULP loss (max ULP 2, mean ULP 0.444)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6666666992132317f),
+        aie::broadcast<float, 8>(-0.4444448490485615f),
+        aie::broadcast<float, 8>(0.2962898864239449f),
+        aie::broadcast<float, 8>(-0.19751095195948487f),
+        aie::broadcast<float, 8>(0.13188352507670678f),
+        aie::broadcast<float, 8>(-0.08811431425172152f),
+        aie::broadcast<float, 8>(0.05643274313034199f),
+        aie::broadcast<float, 8>(-0.03670849155377876f),
+        aie::broadcast<float, 8>(0.03489556054663559f),
+        aie::broadcast<float, 8>(-0.02474858660937301f),
+    };
+#elif DAIE_INV_POLY_GRADE == 10
+    // Relative Error loss (max ULP 2, mean ULP 0.256)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.6666666672283744f),
+        aie::broadcast<float, 8>(-0.44444452074842367f),
+        aie::broadcast<float, 8>(0.29629622243492876f),
+        aie::broadcast<float, 8>(-0.1975241835870248f),
+        aie::broadcast<float, 8>(0.13168714056964162f),
+        aie::broadcast<float, 8>(-0.0879514879714682f),
+        aie::broadcast<float, 8>(0.05858187017602723f),
+        aie::broadcast<float, 8>(-0.03749288684394817f),
+        aie::broadcast<float, 8>(0.02525089207878952f),
+        aie::broadcast<float, 8>(-0.023450629435667777f),
+        aie::broadcast<float, 8>(0.015200926829968665f),
     };
 #else
 #error "Unsupported DAIE_INV_POLY_GRADE"
@@ -280,17 +367,108 @@ inline aie::vector<float, 8> div_aie2_bf16(aie::vector<float, 8> a,
 // ============================================================
 
 inline aie::vector<float, 8> log2_aie2_bf16_unsafe(aie::vector<float, 8> x) {
-#if DAIE_LOG2_POLY_GRADE == 8
+    // Per-grade winners from Polynomials/log_fit.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // through the full reconstruction (m-1) * P(m-1.125) + e on float32
+    // inputs across x in [1e-9, 64).
+#if DAIE_LOG2_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 5.82e+04, mean ULP 1.45e+03)
     const aie::vector<float, 8> coeffs[] = {
-        aie::broadcast<float, 8>(1.3594000154191375f),
-        aie::broadcast<float, 8>(-0.6160347301047957f),
-        aie::broadcast<float, 8>(0.36865258341573437f),
-        aie::broadcast<float, 8>(-0.24729493646558984f),
-        aie::broadcast<float, 8>(0.1765999446581687f),
-        aie::broadcast<float, 8>(-0.1293732937214226f),
-        aie::broadcast<float, 8>(0.09822034383247866f),
-        aie::broadcast<float, 8>(-0.0949582401640494f),
-        aie::broadcast<float, 8>(0.07728237402407921f),
+        aie::broadcast<float, 8>(1.3584114154453202f),
+        aie::broadcast<float, 8>(-0.6438678101774133f),
+        aie::broadcast<float, 8>(0.40267437392727523f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 7.69e+03, mean ULP 204)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.358915547000179f),
+        aie::broadcast<float, 8>(-0.6145405693664844f),
+        aie::broadcast<float, 8>(0.39550021444423517f),
+        aie::broadcast<float, 8>(-0.27799294718279943f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 1.04e+03, mean ULP 28.9)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.3594208669943908f),
+        aie::broadcast<float, 8>(-0.6151193473540502f),
+        aie::broadcast<float, 8>(0.3667650653908759f),
+        aie::broadcast<float, 8>(-0.2725046486184034f),
+        aie::broadcast<float, 8>(0.20430923680332408f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 5
+    // MinMax ULP loss (max ULP 161, mean ULP 4.35)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.359410186889399f),
+        aie::broadcast<float, 8>(-0.6160854897927822f),
+        aie::broadcast<float, 8>(0.3673728336113059f),
+        aie::broadcast<float, 8>(-0.24502720083282367f),
+        aie::broadcast<float, 8>(0.19998870110492614f),
+        aie::broadcast<float, 8>(-0.1562997015839417f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 6
+    // MinMax ULP loss (max ULP 25, mean ULP 0.646)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.359399607177969f),
+        aie::broadcast<float, 8>(-0.6160640238215058f),
+        aie::broadcast<float, 8>(0.36873262751890673f),
+        aie::broadcast<float, 8>(-0.24563870191775505f),
+        aie::broadcast<float, 8>(0.17416843415713001f),
+        aie::broadcast<float, 8>(-0.15282508486297341f),
+        aie::broadcast<float, 8>(0.1224840100600436f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 7
+    // MinMax ULP loss (max ULP 5, mean ULP 0.107)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.3593997889816174f),
+        aie::broadcast<float, 8>(-0.6160337771559554f),
+        aie::broadcast<float, 8>(0.3687056933868461f),
+        aie::broadcast<float, 8>(-0.2473634072784432f),
+        aie::broadcast<float, 8>(0.17468683050182676f),
+        aie::broadcast<float, 8>(-0.128353014741034f),
+        aie::broadcast<float, 8>(0.1200141901402579f),
+        aie::broadcast<float, 8>(-0.09919049161686477f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 8
+    // Standard L2 loss (max ULP 1, mean ULP 0.0137)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.359400015419376f),
+        aie::broadcast<float, 8>(-0.6160347301014202f),
+        aie::broadcast<float, 8>(0.3686525833546135f),
+        aie::broadcast<float, 8>(-0.24729493667704086f),
+        aie::broadcast<float, 8>(0.17659994703263662f),
+        aie::broadcast<float, 8>(-0.12937329046230928f),
+        aie::broadcast<float, 8>(0.09822031471220295f),
+        aie::broadcast<float, 8>(-0.09495825436555692f),
+        aie::broadcast<float, 8>(0.07728248455800077f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 9
+    // Relative Error loss (max ULP 1, mean ULP 0.0019)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.35940001531222f),
+        aie::broadcast<float, 8>(-0.6160353586029559f),
+        aie::broadcast<float, 8>(0.36865261105705116f),
+        aie::broadcast<float, 8>(-0.247229408569276f),
+        aie::broadcast<float, 8>(0.1765988566543205f),
+        aie::broadcast<float, 8>(-0.13119009746591212f),
+        aie::broadcast<float, 8>(0.09823381361043564f),
+        aie::broadcast<float, 8>(-0.07650624384981448f),
+        aie::broadcast<float, 8>(0.07723089601300454f),
+        aie::broadcast<float, 8>(-0.06194892773833945f),
+    };
+#elif DAIE_LOG2_POLY_GRADE == 10
+    // Relative Error loss (max ULP 1, mean ULP 0.00048)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.3594000115488503f),
+        aie::broadcast<float, 8>(-0.6160353753415031f),
+        aie::broadcast<float, 8>(0.36865409656571996f),
+        aie::broadcast<float, 8>(-0.24722764996197658f),
+        aie::broadcast<float, 8>(0.17650671840518653f),
+        aie::broadcast<float, 8>(-0.13123911841646874f),
+        aie::broadcast<float, 8>(0.1002086449734943f),
+        aie::broadcast<float, 8>(-0.07600639833851829f),
+        aie::broadcast<float, 8>(0.060117596108324414f),
+        aie::broadcast<float, 8>(-0.0636321642199026f),
+        aie::broadcast<float, 8>(0.051525622030943484f),
     };
 #else
 #error "Unsupported DAIE_LOG2_POLY_GRADE"
@@ -364,15 +542,108 @@ inline aie::mask<8> overflow(aie::vector<float, 8> x) {
 }
 
 inline aie::vector<float, 8> exp2_finite_core_bf16(aie::vector<float, 8> x) {
-#if DAIE_EXP2_POLY_GRADE == 6
+    // Per-grade winners from Polynomials/exp_fit.ipynb candidate fits.
+    // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
+    // through the full reconstruction ldexp(P(f), k) on float32 inputs
+    // across x in [-10, 10].
+#if DAIE_EXP2_POLY_GRADE == 2
+    // MinMax ULP loss (max ULP 1.98e+04, mean ULP 1.26e+04)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.000836353724743f),
+        aie::broadcast<float, 8>(0.7035694388244741f),
+        aie::broadcast<float, 8>(0.23693439403334715f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 3
+    // MinMax ULP loss (max ULP 940, mean ULP 556)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.9999470637628334f),
+        aie::broadcast<float, 8>(0.6933140673942688f),
+        aie::broadcast<float, 8>(0.24251632423254268f),
+        aie::broadcast<float, 8>(0.05494635431319906f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 4
+    // MinMax ULP loss (max ULP 30, mean ULP 19.3)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.9999983692773343f),
+        aie::broadcast<float, 8>(0.6931215842233303f),
+        aie::broadcast<float, 8>(0.24025921836718736f),
+        aie::broadcast<float, 8>(0.055919355639746454f),
+        aie::broadcast<float, 8>(0.009537633374043095f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 5
+    // Relative Error loss (max ULP 2, mean ULP 0.479)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.0000000491573167f),
+        aie::broadcast<float, 8>(0.6931470024910387f),
+        aie::broadcast<float, 8>(0.24022224318570823f),
+        aie::broadcast<float, 8>(0.05550712689856725f),
+        aie::broadcast<float, 8>(0.009670173673823789f),
+        aie::broadcast<float, 8>(0.0013260692372914485f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 6
+    // ULP Norm loss (max ULP 1, mean ULP 0.0125)
     const aie::vector<float, 8> coeffs[] = {
         aie::broadcast<float, 8>(1.0000000009205865f),
         aie::broadcast<float, 8>(0.6931471987867075f),
-        aie::broadcast<float, 8>(0.24022645473517548f),
-        aie::broadcast<float, 8>(0.055503426375678275f),
-        aie::broadcast<float, 8>(0.009618644332619244f),
-        aie::broadcast<float, 8>(0.0013394642556782783f),
-        aie::broadcast<float, 8>(0.00015298072866746782f),
+        aie::broadcast<float, 8>(0.24022645473518137f),
+        aie::broadcast<float, 8>(0.055503426375677956f),
+        aie::broadcast<float, 8>(0.009618644332551298f),
+        aie::broadcast<float, 8>(0.0013394642556774307f),
+        aie::broadcast<float, 8>(0.00015298072886107543f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 7
+    // Standard L2 loss (max ULP 1, mean ULP 0.00638)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.999999999971843f),
+        aie::broadcast<float, 8>(0.6931471805498189f),
+        aie::broadcast<float, 8>(0.2402265110130021f),
+        aie::broadcast<float, 8>(0.05550410926178996f),
+        aie::broadcast<float, 8>(0.009618039947860242f),
+        aie::broadcast<float, 8>(0.00133334645795215f),
+        aie::broadcast<float, 8>(0.00015465311588511637f),
+        aie::broadcast<float, 8>(1.53064376311172e-05f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 8
+    // MinMax ULP loss (max ULP 1, mean ULP 0.00634)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.0000000000000067f),
+        aie::broadcast<float, 8>(0.6931471805636874f),
+        aie::broadcast<float, 8>(0.24022650706906284f),
+        aie::broadcast<float, 8>(0.055504104719190726f),
+        aie::broadcast<float, 8>(0.0096180855129204f),
+        aie::broadcast<float, 8>(0.001333411348213362f),
+        aie::broadcast<float, 8>(0.0001545377186837648f),
+        aie::broadcast<float, 8>(1.5116897834166167e-05f),
+        aie::broadcast<float, 8>(0.0f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 9
+    // Standard L2 loss (max ULP 1, mean ULP 0.00644)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(1.0000000000000093f),
+        aie::broadcast<float, 8>(0.6931471805599485f),
+        aie::broadcast<float, 8>(0.24022650695703002f),
+        aie::broadcast<float, 8>(0.055504108664540946f),
+        aie::broadcast<float, 8>(0.00961812917942696f),
+        aie::broadcast<float, 8>(0.0013333558214734655f),
+        aie::broadcast<float, 8>(0.0001540344423978904f),
+        aie::broadcast<float, 8>(1.525266651338968e-05f),
+        aie::broadcast<float, 8>(1.3257317008303734e-06f),
+        aie::broadcast<float, 8>(1.0206869841088854e-07f),
+    };
+#elif DAIE_EXP2_POLY_GRADE == 10
+    // Standard L2 loss (max ULP 1, mean ULP 0.00644)
+    const aie::vector<float, 8> coeffs[] = {
+        aie::broadcast<float, 8>(0.9999999999999994f),
+        aie::broadcast<float, 8>(0.6931471805599496f),
+        aie::broadcast<float, 8>(0.2402265069592007f),
+        aie::broadcast<float, 8>(0.055504108664398f),
+        aie::broadcast<float, 8>(0.00961812910371507f),
+        aie::broadcast<float, 8>(0.0013333558232886814f),
+        aie::broadcast<float, 8>(0.00015403535462731372f),
+        aie::broadcast<float, 8>(1.5252658473872881e-05f),
+        aie::broadcast<float, 8>(1.3212866433211071e-06f),
+        aie::broadcast<float, 8>(1.0208106800692172e-07f),
+        aie::broadcast<float, 8>(7.528943674936597e-09f),
     };
 #else
 #error "Unsupported DAIE_EXP2_POLY_GRADE"
