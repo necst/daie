@@ -22,6 +22,25 @@ static inline __m512 horner_avx512(__m512 z, const __m512 *c, int n) {
     return y;
 }
 
+static inline __m512 scale_down_2p24_to_fp32_bits(__m512 x) {
+    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
+    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
+    const __m512i hidden_bit = _mm512_set1_epi32(0x00800000u);
+    const __m512i sign_mask = _mm512_set1_epi32(0x80000000u);
+
+    __m512i xi = _mm512_castps_si512(x);
+    __m512i exp = _mm512_srli_epi32(_mm512_and_si512(xi, exp_mask), 23);
+    __m512i mant = _mm512_or_si512(_mm512_and_si512(xi, mant_mask), hidden_bit);
+    __m512i shift = _mm512_sub_epi32(_mm512_set1_epi32(25), exp);
+    __m512i raw_abs = _mm512_srlv_epi32(mant, shift);
+    raw_abs = _mm512_mask_mov_epi32(raw_abs,
+                                    _mm512_cmpeq_epi32_mask(exp, _mm512_set1_epi32(25)),
+                                    mant);
+
+    __m512i raw = _mm512_or_si512(raw_abs, _mm512_and_si512(xi, sign_mask));
+    return _mm512_castsi512_ps(raw);
+}
+
 __m512 round_avx512(__m512 x) {
     return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
 }
@@ -195,8 +214,20 @@ __m512 inv_avx512(__m512 x) {
                          _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
     __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
     __mmask16 inf_mask = _mm512_cmpeq_epi32_mask(abs_bits, inf_bits);
+    __mmask16 subnormal_output_mask =
+        _mm512_cmpge_epu32_mask(abs_bits, _mm512_set1_epi32(0x7E800000u));
 
-    __m512 result = inv_avx512_unsafe(x);
+    __m512 x_adjusted = _mm512_mask_mul_ps(
+        x,
+        subnormal_output_mask,
+        x,
+        _mm512_set1_ps(5.9604644775390625e-08f));
+
+    __m512 result = inv_avx512_unsafe(x_adjusted);
+    result = _mm512_mask_mov_ps(
+        result,
+        subnormal_output_mask,
+        scale_down_2p24_to_fp32_bits(result));
     __m512 inf = _mm512_castsi512_ps(_mm512_or_si512(inf_bits, sign_bits));
     __m512 zero = _mm512_castsi512_ps(sign_bits);
     __m512 nan = _mm512_castsi512_ps(nan_bits);
@@ -586,10 +617,22 @@ __m512 exp2_avx512(__m512 x) {
     __mmask16 neg_inf_mask = _mm512_cmpeq_epi32_mask(xi, neg_inf_bits);
     __mmask16 uf_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(-150.0f), _CMP_LE_OQ);
     __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(128.0f), _CMP_GE_OQ);
+    __mmask16 subnormal_output_mask =
+        _mm512_cmp_ps_mask(x, _mm512_set1_ps(-126.0f), _CMP_LT_OQ) & ~uf_mask;
 
     __mmask16 special_mask = uf_mask | of_mask | nan_mask | pos_inf_mask | neg_inf_mask;
     __m512 x_safe = _mm512_mask_mov_ps(x, special_mask, zero);
+    x_safe = _mm512_mask_add_ps(
+        x_safe,
+        subnormal_output_mask,
+        x_safe,
+        _mm512_set1_ps(24.0f));
+
     __m512 result = exp2_avx512_unsafe(x_safe);
+    result = _mm512_mask_mov_ps(
+        result,
+        subnormal_output_mask,
+        scale_down_2p24_to_fp32_bits(result));
 
     result = _mm512_mask_mov_ps(result, uf_mask, zero);
     result = _mm512_mask_mov_ps(result, of_mask, _mm512_castsi512_ps(inf_bits));

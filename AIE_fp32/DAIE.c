@@ -88,6 +88,43 @@ inline aie::vector<int32_t, 8> get_abs_i(aie::vector<int32_t, 8> xi) {
     return aie::bit_and(xi, ABS_MASK_VEC);
 }
 
+inline aie::vector<float, 8>
+scale_down_2p24_to_fp32_bits(aie::vector<float, 8> x) {
+    auto xi = as_int32(x);
+    auto exp = get_exp_bits_i(xi);
+    auto mant = aie::bit_or(get_mant_i(xi),
+                            aie::broadcast<int32_t, 8>((int32_t)0x00800000));
+
+    auto raw_abs = aie::downshift(mant, 24);
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 23), aie::eq(exp, (int32_t)2));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 22), aie::eq(exp, (int32_t)3));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 21), aie::eq(exp, (int32_t)4));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 20), aie::eq(exp, (int32_t)5));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 19), aie::eq(exp, (int32_t)6));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 18), aie::eq(exp, (int32_t)7));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 17), aie::eq(exp, (int32_t)8));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 16), aie::eq(exp, (int32_t)9));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 15), aie::eq(exp, (int32_t)10));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 14), aie::eq(exp, (int32_t)11));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 13), aie::eq(exp, (int32_t)12));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 12), aie::eq(exp, (int32_t)13));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 11), aie::eq(exp, (int32_t)14));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 10), aie::eq(exp, (int32_t)15));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 9), aie::eq(exp, (int32_t)16));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 8), aie::eq(exp, (int32_t)17));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 7), aie::eq(exp, (int32_t)18));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 6), aie::eq(exp, (int32_t)19));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 5), aie::eq(exp, (int32_t)20));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 4), aie::eq(exp, (int32_t)21));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 3), aie::eq(exp, (int32_t)22));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 2), aie::eq(exp, (int32_t)23));
+    raw_abs = aie::select(raw_abs, aie::downshift(mant, 1), aie::eq(exp, (int32_t)24));
+    raw_abs = aie::select(raw_abs, mant, aie::eq(exp, (int32_t)25));
+
+    auto raw = aie::bit_or(raw_abs, get_sign_i(xi));
+    return aie::vector_cast<float>(raw);
+}
+
 // ============================================================
 // MASKS
 // ============================================================
@@ -327,9 +364,20 @@ inline aie::vector<float, 8> inv_aie2_bf16(aie::vector<float, 8> x) {
     auto nan_mask = is_nan_i(xi);
     auto zero_mask = is_zero_i(xi);
     auto inf_mask = is_inf_i(xi);
+    auto subnormal_output_mask =
+        aie::ge(get_abs_i(xi), (int32_t)0x7E800000u);
     auto sign_mask = aie::lt(xi, (int32_t)0);
 
-    auto result = inv_aie2_bf16_unsafe(x);
+    auto x_adjusted = aie::select(
+        x,
+        aie::mul(x, 5.9604644775390625e-08f).to_vector<float>(),
+        subnormal_output_mask);
+
+    auto result = inv_aie2_bf16_unsafe(x_adjusted);
+    result = aie::select(
+        result,
+        scale_down_2p24_to_fp32_bits(result),
+        subnormal_output_mask);
     auto inf_i = aie::select(INF_VEC, NEG_INF_VEC, sign_mask);
     auto zero_i = aie::select(ZERO_VEC,
                               aie::broadcast<int32_t, 8>((int32_t)0x80000000u),
@@ -711,10 +759,20 @@ inline aie::vector<float, 8> exp2_aie2_bf16(aie::vector<float, 8> x) {
     auto neg_inf_mask = is_inf_neg_i(xi);
     auto uf_mask = underflow(x);
     auto of_mask = overflow(x);
+    auto subnormal_output_mask = aie::lt(x, -126.0f) & ~uf_mask;
 
     auto special_mask = uf_mask | of_mask | nan_mask | pos_inf_mask | neg_inf_mask;
     auto x_safe = aie::select(x, aie::broadcast<float, 8>(0.0f), special_mask);
+    x_safe = aie::select(
+        x_safe,
+        aie::add(x_safe, 24.0f),
+        subnormal_output_mask);
+
     auto result = exp2_aie2_bf16_unsafe(x_safe);
+    result = aie::select(
+        result,
+        scale_down_2p24_to_fp32_bits(result),
+        subnormal_output_mask);
 
     result = aie::select(result, 0.0f, uf_mask);
     result = aie::select(result, float_vec_from_bits(INF_FP32), of_mask);
