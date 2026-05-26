@@ -293,21 +293,6 @@ inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
 
     aie::vector<int16_t, 32> xi = as_int16(x);             // type punning to int16 for bit ops
 
-    // Handle subnormals by normalizing them into the regular mantissa range.
-    const auto subnormal_mask = is_subnormal_i(xi);
-    const aie::vector<bfloat16, 32> x_subnormal_scaled =
-        aie::to_vector<bfloat16>(aie::mul(x, (bfloat16)256.0f));
-    const aie::vector<bfloat16, 32> x_scaled = aie::select(
-        x,
-        x_subnormal_scaled,
-        subnormal_mask);
-    aie::vector<int16_t, 32> exp_adjust = aie::select(
-        aie::broadcast<int16_t, 32>(0),
-        aie::broadcast<int16_t, 32>(8),
-        subnormal_mask);
-
-    xi = as_int16(x_scaled);
-
     aie::vector< int16_t, 32> sign = get_sign_i(xi);       // get sign
     aie::vector< int16_t, 32> exp  = get_exp_bits_i(xi);   // get exponent bits
     aie::vector<bfloat16, 32> mant = get_mant(xi);         // get mantissa with implicit leading 1 (1.m)
@@ -316,7 +301,6 @@ inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
     aie::vector<int16_t, 32> recip_exp = aie::sub(
         aie::broadcast<int16_t, 32>(254),
         exp);
-    recip_exp = aie::sub(recip_exp, exp_adjust);
     aie::vector<int16_t, 32> recip_scale_i = aie::upshift(recip_exp, 7); // Shift back to exponent position
     recip_scale_i = aie::bit_xor(recip_scale_i, sign);                   // Set sign bit
     aie::vector<bfloat16, 32> recip_scale = aie::vector_cast<bfloat16>(recip_scale_i);
@@ -338,6 +322,7 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto nan_mask  = is_nan_i(xi);        // Check for NaN
     auto zero_mask = is_zero_i(xi);       // Check for zero
     auto inf_mask  = is_inf_i(xi);        // Check for infinity
+    auto subnormal_input_mask = is_subnormal_i(xi);
     auto subnormal_output_mask =
         aie::ge(get_abs_i(xi), (int16_t)0x7E80);
 
@@ -347,12 +332,20 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
         x,
         aie::mul(x, (bfloat16)0.00390625f).to_vector<bfloat16>(),
         subnormal_output_mask);
+    x_adjusted = aie::select(
+        x_adjusted,
+        aie::mul(x, (bfloat16)256.0f).to_vector<bfloat16>(),
+        subnormal_input_mask);
 
     auto result = inv_aie2_bf16_unsafe(x_adjusted);
     result = aie::select(
         result,
         scale_down_2p8_to_bf16_bits(result),
         subnormal_output_mask);
+    result = aie::select(
+        result,
+        aie::mul(result, (bfloat16)256.0f).to_vector<bfloat16>(),
+        subnormal_input_mask);
 
     auto inf_i  = aie::select(INF_VEC, NEG_INF_VEC, sign_mask);
     auto zero_i = aie::select(ZERO_VEC,
@@ -452,22 +445,8 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
 #endif
     auto xi = as_int16(x);
 
-    // Handle subnormals
-    const auto subnormal_mask = is_subnormal_i(xi);
-    const aie::vector<bfloat16, 32> x_subnormal_scaled =
-        aie::to_vector<bfloat16>(aie::mul(x, (bfloat16)256.0f));
-    const aie::vector<bfloat16, 32> x_scaled = aie::select(
-        x,
-        x_subnormal_scaled,
-        subnormal_mask);
-    aie::vector<int16_t, 32> exp_adjust = aie::select(
-        aie::broadcast<int16_t, 32>(0),
-        aie::broadcast<int16_t, 32>(-8),
-        subnormal_mask);
-
     // Core implementation
-    xi = as_int16(x_scaled);
-    aie::vector<int16_t, 32> exp_int = aie::add(get_exp_i(xi), exp_adjust);
+    aie::vector<int16_t, 32> exp_int = get_exp_i(xi);
 
     aie::vector<int16_t, 32> m_int = aie::bit_or(
         get_mant_i(xi),
@@ -506,6 +485,7 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     auto zero_mask    = is_zero_i(xi);
     auto neg_inf_mask = is_inf_neg_i(xi);
     auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
+    auto subnormal_input_mask = is_subnormal_i(xi);
 
     // strictly negative (exclude zero)
     auto neg_mask = aie::lt(xi, (int16_t)0) & ~zero_mask;
@@ -513,16 +493,25 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     // --- exception classification (mask algebra only)
     auto invalid_mask   = nan_mask | neg_mask | neg_inf_mask;
     auto exception_mask = invalid_mask | zero_mask | pos_inf_mask;
+    auto valid_subnormal_input_mask = subnormal_input_mask & ~exception_mask;
 
     // --- safe input (vector select, no scalar)
     auto x_safe = aie::select(
         x,
         aie::broadcast<bfloat16,32>((bfloat16)1.0f),
         exception_mask);
+    x_safe = aie::select(
+        x_safe,
+        aie::mul(x, (bfloat16)256.0f).to_vector<bfloat16>(),
+        valid_subnormal_input_mask);
 
     // --- core computation
     aie::vector<bfloat16,32> result =
         log2_aie2_bf16_unsafe(x_safe);
+    result = aie::select(
+        result,
+        aie::sub(result, (bfloat16)8.0f),
+        valid_subnormal_input_mask);
 
     // --- predicated fixes (NO branching)
     result = aie::select(result,
@@ -605,61 +594,19 @@ inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
 #error "Unsupported DAIE_EXP2_POLY_GRADE"
 #endif
 
-    x = flush_subnormal_to_zero(x);
-
     // The kernel runs with floor rounding enabled, so build nearest-integer
     // decomposition explicitly to keep f close to [-0.5, 0.5].
     aie::vector<bfloat16, 32> x_shifted = aie::add(x, (bfloat16)0.5f);
     aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(x_shifted);
     aie::vector<bfloat16, 32> n_f = int_to_bfloat16(n_i);
     aie::vector<bfloat16, 32> f = aie::sub(x, n_f);
-    auto zero_mask = aie::le(x, (bfloat16)-134.0f);
-    auto inf_mask = aie::ge(x, (bfloat16)128.0f);
-    auto subnorm_mask = aie::lt(x, (bfloat16)-126.0f) & ~zero_mask;
-    auto high_boundary_mask =
-        aie::eq(n_i, (int16_t)128) & ~inf_mask;
     aie::vector<bfloat16, 32> y = horner_bf16(f, coeffs);
 
-    aie::vector<int16_t, 32> n_clamped = aie::select(
-        n_i,
-        aie::broadcast<int16_t, 32>(-126),
-        subnorm_mask);
-    n_clamped = aie::select(
-        n_clamped,
-        aie::broadcast<int16_t, 32>(127),
-        high_boundary_mask | inf_mask);
     aie::vector<int16_t, 32> exp_bits =
-        aie::upshift(aie::add(n_clamped, (int16_t)127), 7);
+        aie::upshift(aie::add(n_i, (int16_t)127), 7);
     aie::vector<bfloat16, 32> two_to_n = aie::vector_cast<bfloat16>(exp_bits);
     aie::accum<accfloat, 32> result_acc = aie::mul(two_to_n, y);
     aie::vector<bfloat16, 32> result = result_acc.to_vector<bfloat16>();
-
-    auto min_norm = bf16_vec_from_bits(MIN_BF16);
-    aie::vector<int16_t, 32> subnorm_extra =
-        aie::add(n_i, (int16_t)126);
-    aie::vector<int16_t, 32> subnorm_exp_bits =
-        aie::upshift(aie::add(subnorm_extra, (int16_t)127), 7);
-    aie::vector<bfloat16, 32> subnorm_scale =
-        aie::vector_cast<bfloat16>(subnorm_exp_bits);
-    aie::vector<bfloat16, 32> subnorm_scaled_y =
-        aie::mul(subnorm_scale, y).to_vector<bfloat16>();
-    aie::vector<bfloat16, 32> subnorm_result =
-        aie::mul(min_norm, subnorm_scaled_y).to_vector<bfloat16>();
-
-    auto two_to_127 = bf16_vec_from_bits((int16_t)0x7F00);
-    aie::vector<bfloat16, 32> high_scaled_y =
-        aie::mul(y, (bfloat16)2.0f).to_vector<bfloat16>();
-    aie::vector<bfloat16, 32> high_boundary_result =
-        aie::mul(two_to_127, high_scaled_y).to_vector<bfloat16>();
-
-    result = aie::select(result, subnorm_result, subnorm_mask);
-    result = aie::select(result, high_boundary_result, high_boundary_mask);
-    result = aie::select(result,
-        aie::broadcast<bfloat16, 32>((bfloat16)0.0f),
-        zero_mask);
-    result = aie::select(result,
-        bf16_vec_from_bits(INF_BF16),
-        inf_mask);
     return result;
 }
 
@@ -677,6 +624,7 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto nan_mask     = is_nan_i(xi);
     auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
     auto neg_inf_mask = is_inf_neg_i(xi);
+    auto subnormal_input_mask = is_subnormal_i(xi);
     auto uf_mask      = underflow(x);
     auto of_mask      = overflow(x);
     auto subnormal_output_mask =
@@ -688,17 +636,28 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto x_safe = aie::select(
         x,
         aie::broadcast<bfloat16,32>((bfloat16)0.0f),
-        special_mask);
+        special_mask | subnormal_input_mask);
+    auto high_boundary_mask =
+        aie::eq(aie::to_fixed<int16_t>(aie::add(x_safe, (bfloat16)0.5f)),
+                (int16_t)128);
     x_safe = aie::select(
         x_safe,
         aie::add(x_safe, (bfloat16)8.0f),
         subnormal_output_mask);
+    x_safe = aie::select(
+        x_safe,
+        aie::sub(x_safe, (bfloat16)1.0f),
+        high_boundary_mask);
 
     auto result = exp2_aie2_bf16_unsafe(x_safe);
     result = aie::select(
         result,
         scale_down_2p8_to_bf16_bits(result),
         subnormal_output_mask);
+    result = aie::select(
+        result,
+        aie::mul(result, (bfloat16)2.0f).to_vector<bfloat16>(),
+        high_boundary_mask);
 
     result = aie::select(result,
         aie::broadcast<bfloat16,32>((bfloat16)0x0000),
@@ -845,10 +804,10 @@ pow_aie2_bf16(aie::vector<bfloat16, 32> base,
         special_mask);
 
     aie::accum<accfloat, 32> scaled_acc =
-        aie::mul(exp_safe, log2_aie2_bf16_unsafe(base_safe));
+        aie::mul(exp_safe, log2_aie2_bf16(base_safe));
 
     auto result =
-        exp2_aie2_bf16_unsafe(scaled_acc.to_vector<bfloat16>());
+        exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
 
     result = aie::select(result,
         bf16_vec_from_bits(NAN_BF16),
