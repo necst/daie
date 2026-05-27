@@ -121,33 +121,6 @@ scale_down_2p8_to_bf16_bits(aie::vector<bfloat16, 32> x) {
     return aie::vector_cast<bfloat16>(raw);
 }
 
-template <int N>
-inline aie::vector<bfloat16, 32>
-horner_bf16(aie::vector<bfloat16, 32> x,
-            const aie::vector<bfloat16, 32> (&coeffs)[N]) {
-    static_assert(N > 0);
-    aie::vector<bfloat16, 32> y = coeffs[N - 1];
-    aie::accum<accfloat, 32> acc_add;
-    for (int i = N - 2; i >= 0; --i) {
-        acc_add.from_vector(coeffs[i]);
-        acc_add = aie::mac(acc_add, y, x);
-        y = acc_add.to_vector<bfloat16>();
-    }
-    return y;
-}
-
-#ifndef DAIE_INV_POLY_GRADE
-#define DAIE_INV_POLY_GRADE 2
-#endif
-
-#ifndef DAIE_LOG2_POLY_GRADE
-#define DAIE_LOG2_POLY_GRADE 2
-#endif
-
-#ifndef DAIE_EXP2_POLY_GRADE
-#define DAIE_EXP2_POLY_GRADE 2
-#endif
-
 // ============================================================
 // FAST COMPARISONS (OPTIMIZED)
 // ============================================================
@@ -246,50 +219,9 @@ ceil_aie2_bf16(aie::vector<bfloat16, 32> x) {
 inline aie::vector<bfloat16, 32>
 inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
 {
-    // MinMax-ULP coefficients (Polynomials/inv.ipynb).
-#if DAIE_INV_POLY_GRADE == 2
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.6642146345163362f),
-        aie::broadcast<bfloat16, 32>(-0.4852723651554719f),
-        aie::broadcast<bfloat16, 32>(0.34313509114629925f),
-    };
-#elif DAIE_INV_POLY_GRADE == 3
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.6654767382082123f),
-        aie::broadcast<bfloat16, 32>(-0.44112703452036406f),
-        aie::broadcast<bfloat16, 32>(0.333036293135452f),
-        aie::broadcast<bfloat16, 32>(-0.23548896110588907f),
-    };
-#elif DAIE_INV_POLY_GRADE == 4
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.6667388541483855f),
-        aie::broadcast<bfloat16, 32>(-0.4424263198400183f),
-        aie::broadcast<bfloat16, 32>(0.29264008129383295f),
-        aie::broadcast<bfloat16, 32>(-0.22855824990562112f),
-        aie::broadcast<bfloat16, 32>(0.1616167683347064f),
-    };
-#elif DAIE_INV_POLY_GRADE == 5
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.6667017344515322f),
-        aie::broadcast<bfloat16, 32>(-0.4445915401050485f),
-        aie::broadcast<bfloat16, 32>(0.29382894784518937f),
-        aie::broadcast<bfloat16, 32>(-0.1939056598385931f),
-        aie::broadcast<bfloat16, 32>(0.1568601991404537f),
-        aie::broadcast<bfloat16, 32>(-0.11091220897654382f),
-    };
-#elif DAIE_INV_POLY_GRADE == 6
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.6666645721775405f),
-        aie::broadcast<bfloat16, 32>(-0.44452816538676493f),
-        aie::broadcast<bfloat16, 32>(0.2965047631480534f),
-        aie::broadcast<bfloat16, 32>(-0.19492182557368729f),
-        aie::broadcast<bfloat16, 32>(0.1283142528378881f),
-        aie::broadcast<bfloat16, 32>(-0.10765783776294478f),
-        aie::broadcast<bfloat16, 32>(0.07613395766442098f),
-    };
-#else
-#error "Unsupported DAIE_INV_POLY_GRADE"
-#endif
+    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)0.6642146345163362f);
+    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)-0.4852723651554719f);
+    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.34313509114629925f);
 
     aie::vector<int16_t, 32> xi = as_int16(x);             // type punning to int16 for bit ops
 
@@ -305,9 +237,14 @@ inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
     recip_scale_i = aie::bit_xor(recip_scale_i, sign);                   // Set sign bit
     aie::vector<bfloat16, 32> recip_scale = aie::vector_cast<bfloat16>(recip_scale_i);
 
-    // Horner Poly approximation of 1/m on [1,2)
-    aie::vector<bfloat16, 32> z = aie::sub(mant, (bfloat16)1.5f); // Change input range from [1,2) to [-0.5,0.5)
-    aie::vector<bfloat16, 32> y = horner_bf16(z, coeffs);
+    aie::vector<bfloat16, 32> z = aie::sub(mant, (bfloat16)1.5f);
+    aie::accum<accfloat, 32> acc;
+    acc.from_vector(c1);
+    acc = aie::mac(acc, c2, z);
+    auto y = acc.to_vector<bfloat16>();
+    acc.from_vector(c0);
+    acc = aie::mac(acc, y, z);
+    y = acc.to_vector<bfloat16>();
 
     aie::vector<bfloat16, 32> result = aie::mul(y, recip_scale);
     return result;
@@ -397,52 +334,10 @@ inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a, aie:
 // LOG
 
 inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
-    // MinMax-ULP coefficients for the centered-root log2 fit
-    // y = log2(x + 1.125) / (x + 0.125) on x in [-0.375, 0.375]
-    // (Polynomials/log_fit.ipynb).
-#if DAIE_LOG2_POLY_GRADE == 2
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.3584114154453202f),
-        aie::broadcast<bfloat16, 32>(-0.6438678101774133f),
-        aie::broadcast<bfloat16, 32>(0.40267437392727523f),
-    };
-#elif DAIE_LOG2_POLY_GRADE == 3
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.358915547000179f),
-        aie::broadcast<bfloat16, 32>(-0.6145405693664844f),
-        aie::broadcast<bfloat16, 32>(0.39550021444423517f),
-        aie::broadcast<bfloat16, 32>(-0.27799294718279943f),
-    };
-#elif DAIE_LOG2_POLY_GRADE == 4
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.3594208669943908f),
-        aie::broadcast<bfloat16, 32>(-0.6151193473540502f),
-        aie::broadcast<bfloat16, 32>(0.3667650653908759f),
-        aie::broadcast<bfloat16, 32>(-0.2725046486184034f),
-        aie::broadcast<bfloat16, 32>(0.20430923680332408f),
-    };
-#elif DAIE_LOG2_POLY_GRADE == 5
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.359410186889399f),
-        aie::broadcast<bfloat16, 32>(-0.6160854897927822f),
-        aie::broadcast<bfloat16, 32>(0.3673728336113059f),
-        aie::broadcast<bfloat16, 32>(-0.24502720083282367f),
-        aie::broadcast<bfloat16, 32>(0.19998870110492614f),
-        aie::broadcast<bfloat16, 32>(-0.1562997015839417f),
-    };
-#elif DAIE_LOG2_POLY_GRADE == 6
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.359399607177969f),
-        aie::broadcast<bfloat16, 32>(-0.6160640238215058f),
-        aie::broadcast<bfloat16, 32>(0.36873262751890673f),
-        aie::broadcast<bfloat16, 32>(-0.24563870191775505f),
-        aie::broadcast<bfloat16, 32>(0.17416843415713001f),
-        aie::broadcast<bfloat16, 32>(-0.15282508486297341f),
-        aie::broadcast<bfloat16, 32>(0.1224840100600436f),
-    };
-#else
-#error "Unsupported DAIE_LOG2_POLY_GRADE"
-#endif
+    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.3584114154453202f);
+    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)-0.6438678101774133f);
+    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.40267437392727523f);
+
     auto xi = as_int16(x);
 
     // Core implementation
@@ -465,10 +360,15 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
 
     exp_int = aie::select(exp_int, aie::add(exp_int, (int16_t)1), mask);
 
-    // Degree-4 Horner form for the centered-root fit from log_fit.ipynb.
     aie::vector<bfloat16, 32> m1 = aie::sub(m, (bfloat16)1.125f);
     aie::vector<bfloat16, 32> m2 = aie::sub(m, (bfloat16)1.0f);
-    aie::vector<bfloat16, 32> y = horner_bf16(m1, coeffs);
+    aie::accum<accfloat, 32> acc;
+    acc.from_vector(c1);
+    acc = aie::mac(acc, c2, m1);
+    auto y = acc.to_vector<bfloat16>();
+    acc.from_vector(c0);
+    acc = aie::mac(acc, y, m1);
+    y = acc.to_vector<bfloat16>();
 
     aie::vector<bfloat16, 32> poly_part = aie::mul(m2, y);
 
@@ -548,51 +448,10 @@ inline aie::mask<32> overflow(aie::vector<bfloat16, 32> x) {
 }
 
 inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
-    // MinMax-ULP coefficients for exp2 on [-0.5, 0.5]
-    // (Polynomials/exp_fit.ipynb).
-#if DAIE_EXP2_POLY_GRADE == 2
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.000836353724743f),
-        aie::broadcast<bfloat16, 32>(0.7035694388244741f),
-        aie::broadcast<bfloat16, 32>(0.23693439403334715f),
-    };
-#elif DAIE_EXP2_POLY_GRADE == 3
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.9999470637628334f),
-        aie::broadcast<bfloat16, 32>(0.6933140673942688f),
-        aie::broadcast<bfloat16, 32>(0.24251632423254268f),
-        aie::broadcast<bfloat16, 32>(0.05494635431319906f),
-    };
-#elif DAIE_EXP2_POLY_GRADE == 4
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(0.9999983692773343f),
-        aie::broadcast<bfloat16, 32>(0.6931215842233303f),
-        aie::broadcast<bfloat16, 32>(0.24025921836718736f),
-        aie::broadcast<bfloat16, 32>(0.055919355639746454f),
-        aie::broadcast<bfloat16, 32>(0.009537633374043095f),
-    };
-#elif DAIE_EXP2_POLY_GRADE == 5
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.0000000437175232f),
-        aie::broadcast<bfloat16, 32>(0.6931467785378235f),
-        aie::broadcast<bfloat16, 32>(0.24022200215842537f),
-        aie::broadcast<bfloat16, 32>(0.05551061542361779f),
-        aie::broadcast<bfloat16, 32>(0.009672929237265832f),
-        aie::broadcast<bfloat16, 32>(0.001316835479805271f),
-    };
-#elif DAIE_EXP2_POLY_GRADE == 6
-    const aie::vector<bfloat16, 32> coeffs[] = {
-        aie::broadcast<bfloat16, 32>(1.0000000000000058f),
-        aie::broadcast<bfloat16, 32>(0.6931471805831593f),
-        aie::broadcast<bfloat16, 32>(0.24022650671965348f),
-        aie::broadcast<bfloat16, 32>(0.055503679834249274f),
-        aie::broadcast<bfloat16, 32>(0.00961771766385303f),
-        aie::broadcast<bfloat16, 32>(0.0013387170697383708f),
-        aie::broadcast<bfloat16, 32>(0.00015636168834777788f),
-    };
-#else
-#error "Unsupported DAIE_EXP2_POLY_GRADE"
-#endif
+    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000836353724743f);
+    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)0.7035694388244741f);
+    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.23693439403334715f);
+
 
     // The kernel runs with floor rounding enabled, so build nearest-integer
     // decomposition explicitly to keep f close to [-0.5, 0.5].
@@ -600,7 +459,13 @@ inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
     aie::vector<int16_t, 32> n_i = aie::to_fixed<int16_t>(x_shifted);
     aie::vector<bfloat16, 32> n_f = int_to_bfloat16(n_i);
     aie::vector<bfloat16, 32> f = aie::sub(x, n_f);
-    aie::vector<bfloat16, 32> y = horner_bf16(f, coeffs);
+    aie::accum<accfloat, 32> acc;
+    acc.from_vector(c1);
+    acc = aie::mac(acc, c2, f);
+    auto y = acc.to_vector<bfloat16>();
+    acc.from_vector(c0);
+    acc = aie::mac(acc, y, f);
+    y = acc.to_vector<bfloat16>();
 
     aie::vector<int16_t, 32> exp_bits =
         aie::upshift(aie::add(n_i, (int16_t)127), 7);
