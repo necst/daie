@@ -18,6 +18,7 @@
 
 #define VECTOR_SIZE 16u
 #define DEFAULT_PROGRESS_INTERVAL (1u << 26)
+#define MAX_DAIE_VARIANTS 2
 
 typedef __m512 (*vec_impl_t)(__m512);
 
@@ -26,6 +27,12 @@ typedef enum {
     FUNC_EXP2 = 1,
     FUNC_LOG2 = 2,
 } function_id_t;
+
+typedef enum {
+    VARIANT_SAFE = 0,
+    VARIANT_UNSAFE = 1,
+    VARIANT_BOTH = 2,
+} impl_variant_t;
 
 typedef enum {
     CLASS_NEG_INF = 0,
@@ -135,13 +142,16 @@ static inline const char *class_name(value_class_t cls) {
     return "unknown";
 }
 
-static __m512 daie_inv(__m512 x) { return inv_avx512(x); }
+static __m512 daie_inv_safe(__m512 x) { return inv_avx512(x); }
+static __m512 daie_inv_unsafe(__m512 x) { return inv_avx512_unsafe(x); }
 static __m512 sleef_inv(__m512 x) {
     return _mm512_div_ps(_mm512_set1_ps(1.0f), x);
 }
-static __m512 daie_exp2(__m512 x) { return exp2_avx512(x); }
+static __m512 daie_exp2_safe(__m512 x) { return exp2_avx512(x); }
+static __m512 daie_exp2_unsafe(__m512 x) { return exp2_avx512_unsafe(x); }
 static __m512 sleef_exp2(__m512 x) { return Sleef_exp2f16_u35avx512f(x); }
-static __m512 daie_log2(__m512 x) { return log2_avx512(x); }
+static __m512 daie_log2_safe(__m512 x) { return log2_avx512(x); }
+static __m512 daie_log2_unsafe(__m512 x) { return log2_avx512_unsafe(x); }
 static __m512 sleef_log2(__m512 x) { return Sleef_log2f16_u35avx512f(x); }
 
 static const char *function_name(function_id_t id) {
@@ -153,11 +163,33 @@ static const char *function_name(function_id_t id) {
     return "unknown";
 }
 
-static const char *daie_name(function_id_t id) {
-    switch (id) {
-    case FUNC_INV: return "inv_avx512";
-    case FUNC_EXP2: return "exp2_avx512";
-    case FUNC_LOG2: return "log2_avx512";
+static const char *variant_name(impl_variant_t variant) {
+    switch (variant) {
+    case VARIANT_SAFE: return "safe";
+    case VARIANT_UNSAFE: return "unsafe";
+    case VARIANT_BOTH: return "both";
+    }
+    return "unknown";
+}
+
+static const char *daie_name(function_id_t id, impl_variant_t variant) {
+    switch (variant) {
+    case VARIANT_SAFE:
+        switch (id) {
+        case FUNC_INV: return "inv_avx512";
+        case FUNC_EXP2: return "exp2_avx512";
+        case FUNC_LOG2: return "log2_avx512";
+        }
+        break;
+    case VARIANT_UNSAFE:
+        switch (id) {
+        case FUNC_INV: return "inv_avx512_unsafe";
+        case FUNC_EXP2: return "exp2_avx512_unsafe";
+        case FUNC_LOG2: return "log2_avx512_unsafe";
+        }
+        break;
+    case VARIANT_BOTH:
+        break;
     }
     return "unknown";
 }
@@ -171,11 +203,24 @@ static const char *baseline_name(function_id_t id) {
     return "unknown";
 }
 
-static vec_impl_t daie_impl(function_id_t id) {
-    switch (id) {
-    case FUNC_INV: return daie_inv;
-    case FUNC_EXP2: return daie_exp2;
-    case FUNC_LOG2: return daie_log2;
+static vec_impl_t daie_impl(function_id_t id, impl_variant_t variant) {
+    switch (variant) {
+    case VARIANT_SAFE:
+        switch (id) {
+        case FUNC_INV: return daie_inv_safe;
+        case FUNC_EXP2: return daie_exp2_safe;
+        case FUNC_LOG2: return daie_log2_safe;
+        }
+        break;
+    case VARIANT_UNSAFE:
+        switch (id) {
+        case FUNC_INV: return daie_inv_unsafe;
+        case FUNC_EXP2: return daie_exp2_unsafe;
+        case FUNC_LOG2: return daie_log2_unsafe;
+        }
+        break;
+    case VARIANT_BOTH:
+        break;
     }
     return NULL;
 }
@@ -197,6 +242,22 @@ static function_id_t parse_function(const char *name) {
     exit(2);
 }
 
+static int parse_variant(const char *name, impl_variant_t *variant) {
+    if (strcmp(name, "safe") == 0 || strcmp(name, "checked") == 0) {
+        *variant = VARIANT_SAFE;
+        return 1;
+    }
+    if (strcmp(name, "unsafe") == 0 || strcmp(name, "fast") == 0) {
+        *variant = VARIANT_UNSAFE;
+        return 1;
+    }
+    if (strcmp(name, "both") == 0) {
+        *variant = VARIANT_BOTH;
+        return 1;
+    }
+    return 0;
+}
+
 static uint32_t parse_u32_arg(const char *text) {
     errno = 0;
     char *end = NULL;
@@ -210,17 +271,19 @@ static uint32_t parse_u32_arg(const char *text) {
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s <inv|exp2|log2> [start_bits] [end_bits_exclusive] [progress_interval]\n"
+            "Usage: %s <inv|exp2|log2> [safe|unsafe|both] [start_bits] [end_bits_exclusive] [progress_interval]\n"
+            "Default variant is both.\n"
             "Examples:\n"
             "  %s inv\n"
-            "  %s log2 0x00000000 0xffffffff\n"
-            "  %s exp2 0x3f800000 0x40000000 1000000\n",
-            argv0, argv0, argv0, argv0);
+            "  %s inv unsafe\n"
+            "  %s log2 both 0x00000000 0xffffffff\n"
+            "  %s exp2 safe 0x3f800000 0x40000000 1000000\n",
+            argv0, argv0, argv0, argv0, argv0);
 }
 
 static void print_progress(function_id_t func,
-                           uint32_t current_bits,
-                           uint32_t end_bits,
+                           uint64_t current_bits,
+                           uint64_t end_bits,
                            uint64_t processed,
                            const struct timespec *start_time) {
     struct timespec now;
@@ -229,7 +292,7 @@ static void print_progress(function_id_t func,
                        (double)(now.tv_nsec - start_time->tv_nsec) / 1e9;
     double rate = (elapsed_s > 0.0) ? ((double)processed / elapsed_s) : 0.0;
     fprintf(stderr,
-            "[%s] progress bits=0x%08" PRIx32 "/0x%08" PRIx32
+            "[%s] progress bits=0x%08" PRIx64 "/0x%08" PRIx64
             " processed=%" PRIu64 " elapsed=%.1fs rate=%.0f values/s\n",
             function_name(func), current_bits, end_bits, processed, elapsed_s, rate);
 }
@@ -321,11 +384,13 @@ static void update_stats(stats_t *stats,
     }
 }
 
-static void print_summary(function_id_t func,
-                          uint32_t start_bits,
-                          uint64_t end_bits,
-                          const stats_t *stats,
-                          const struct timespec *start_time) {
+static void print_comparison_header(function_id_t func,
+                                    const impl_variant_t *variants,
+                                    int variant_count,
+                                    uint32_t start_bits,
+                                    uint64_t end_bits,
+                                    const stats_t *stats,
+                                    const struct timespec *start_time) {
     struct timespec end_time;
     clock_gettime(CLOCK_MONOTONIC, &end_time);
     double elapsed_s = (double)(end_time.tv_sec - start_time->tv_sec) +
@@ -337,13 +402,19 @@ static void print_summary(function_id_t func,
     } else {
         printf("Range: [0x%08" PRIx32 ", 0x%08" PRIx64 ")\n", start_bits, end_bits);
     }
-    printf("DAIE:  %s\n", daie_name(func));
-    printf("Base:  %s\n", baseline_name(func));
+    for (int i = 0; i < variant_count; ++i) {
+        printf("DAIE %d: %s (%s)\n",
+               i + 1, daie_name(func, variants[i]), variant_name(variants[i]));
+    }
+    printf("Base:   %s\n", baseline_name(func));
     printf("Total values: %" PRIu64 "\n", stats->total);
     printf("Elapsed: %.3f s\n", elapsed_s);
     printf("Rate: %.0f values/s\n", elapsed_s > 0.0 ? (double)stats->total / elapsed_s : 0.0);
     printf("\n");
+}
 
+static void print_stats_summary(const char *label, const stats_t *stats) {
+    printf("=== Accuracy: %s vs base ===\n", label);
     printf("Exact bit matches:          %" PRIu64 "\n", stats->exact_bit_matches);
     printf("Exact value matches:        %" PRIu64 "\n", stats->exact_value_matches);
     printf("Class matches:              %" PRIu64 "\n", stats->class_matches);
@@ -394,44 +465,36 @@ static void print_summary(function_id_t func,
                bits_to_float(stats->worst_bf16_sleef_bits),
                class_name(classify_float(bits_to_float(stats->worst_bf16_sleef_bits))));
     }
+    printf("\n");
 }
 
-int main(int argc, char **argv) {
-    if (argc < 2 || argc > 5) {
-        print_usage(argv[0]);
-        return 2;
+static int run_comparison(function_id_t func,
+                          const impl_variant_t *variants,
+                          int variant_count,
+                          uint32_t start_bits,
+                          uint64_t effective_end,
+                          uint32_t progress_interval) {
+    vec_impl_t daie[MAX_DAIE_VARIANTS];
+    for (int i = 0; i < variant_count; ++i) {
+        daie[i] = daie_impl(func, variants[i]);
+        if (daie[i] == NULL) {
+            fprintf(stderr,
+                    "Failed to resolve DAIE implementation for %s/%s\n",
+                    function_name(func), variant_name(variants[i]));
+            return 2;
+        }
     }
 
-    function_id_t func = parse_function(argv[1]);
-    uint32_t start_bits = 0u;
-    uint32_t end_bits = 0u;
-    uint32_t progress_interval = DEFAULT_PROGRESS_INTERVAL;
-    int has_explicit_end = 0;
-
-    if (argc >= 3) {
-        start_bits = parse_u32_arg(argv[2]);
-    }
-    if (argc >= 4) {
-        end_bits = parse_u32_arg(argv[3]);
-        has_explicit_end = 1;
-    }
-    if (argc >= 5) {
-        progress_interval = parse_u32_arg(argv[4]);
-    }
-
-    if (progress_interval == 0u) {
-        progress_interval = DEFAULT_PROGRESS_INTERVAL;
-    }
-
-    vec_impl_t daie = daie_impl(func);
     vec_impl_t sleef = sleef_impl(func);
-    if (daie == NULL || sleef == NULL) {
-        fprintf(stderr, "Failed to resolve implementations for %s\n", function_name(func));
+    if (sleef == NULL) {
+        fprintf(stderr,
+                "Failed to resolve baseline implementation for %s\n",
+                function_name(func));
         return 2;
     }
 
-    stats_t stats;
-    memset(&stats, 0, sizeof(stats));
+    stats_t stats[MAX_DAIE_VARIANTS];
+    memset(stats, 0, sizeof(stats));
 
     struct timespec start_time;
     clock_gettime(CLOCK_MONOTONIC, &start_time);
@@ -439,14 +502,6 @@ int main(int argc, char **argv) {
     uint64_t processed = 0;
     uint64_t next_progress = (uint64_t)progress_interval;
     uint64_t cursor = start_bits;
-    const uint64_t effective_end = has_explicit_end ? (uint64_t)end_bits : 0x100000000ull;
-    if ((uint64_t)start_bits >= effective_end) {
-        fprintf(stderr,
-                "Empty or invalid range: start=0x%08" PRIx32 ", end=%s\n",
-                start_bits,
-                has_explicit_end ? argv[3] : "0x100000000");
-        return 2;
-    }
 
     while (cursor < effective_end) {
         float input[VECTOR_SIZE];
@@ -463,25 +518,99 @@ int main(int argc, char **argv) {
         }
 
         __m512 vx = _mm512_loadu_ps(input);
-        __m512 vy_daie = daie(vx);
         __m512 vy_sleef = sleef(vx);
 
-        float out_daie[VECTOR_SIZE];
+        float out_daie[MAX_DAIE_VARIANTS][VECTOR_SIZE];
         float out_sleef[VECTOR_SIZE];
-        _mm512_storeu_ps(out_daie, vy_daie);
+        for (int i = 0; i < variant_count; ++i) {
+            _mm512_storeu_ps(out_daie[i], daie[i](vx));
+        }
         _mm512_storeu_ps(out_sleef, vy_sleef);
 
         for (unsigned lane = 0; lane < lane_count; ++lane) {
-            update_stats(&stats, input_bits[lane], out_daie[lane], out_sleef[lane]);
+            for (int i = 0; i < variant_count; ++i) {
+                update_stats(&stats[i], input_bits[lane], out_daie[i][lane], out_sleef[lane]);
+            }
             processed++;
         }
 
         if (processed >= next_progress) {
-            print_progress(func, (uint32_t)cursor, (uint32_t)effective_end, processed, &start_time);
+            print_progress(func, cursor, effective_end, processed, &start_time);
             next_progress += (uint64_t)progress_interval;
         }
     }
 
-    print_summary(func, start_bits, effective_end, &stats, &start_time);
+    print_comparison_header(func, variants, variant_count, start_bits, effective_end,
+                            &stats[0], &start_time);
+    for (int i = 0; i < variant_count; ++i) {
+        print_stats_summary(daie_name(func, variants[i]), &stats[i]);
+    }
     return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2 || argc > 6) {
+        print_usage(argv[0]);
+        return 2;
+    }
+
+    function_id_t func = parse_function(argv[1]);
+    impl_variant_t requested_variant = VARIANT_BOTH;
+    uint32_t start_bits = 0u;
+    uint32_t end_bits = 0u;
+    uint32_t progress_interval = DEFAULT_PROGRESS_INTERVAL;
+    int has_explicit_end = 0;
+    int argi = 2;
+
+    if (argc > argi && parse_variant(argv[argi], &requested_variant)) {
+        argi++;
+    }
+
+    int numeric_argc = argc - argi;
+    if (numeric_argc > 3) {
+        print_usage(argv[0]);
+        return 2;
+    }
+    if (numeric_argc >= 1) {
+        start_bits = parse_u32_arg(argv[argi]);
+    }
+    if (numeric_argc >= 2) {
+        end_bits = parse_u32_arg(argv[argi + 1]);
+        has_explicit_end = 1;
+    }
+    if (numeric_argc >= 3) {
+        progress_interval = parse_u32_arg(argv[argi + 2]);
+    }
+
+    if (progress_interval == 0u) {
+        progress_interval = DEFAULT_PROGRESS_INTERVAL;
+    }
+
+    const uint64_t effective_end = has_explicit_end ? (uint64_t)end_bits : 0x100000000ull;
+    if ((uint64_t)start_bits >= effective_end) {
+        fprintf(stderr,
+                "Empty or invalid range: start=0x%08" PRIx32 ", end=%s\n",
+                start_bits,
+                has_explicit_end ? argv[argi + 1] : "0x100000000");
+        return 2;
+    }
+
+    impl_variant_t variants[2];
+    int variant_count = 0;
+    if (requested_variant == VARIANT_BOTH) {
+        variants[variant_count++] = VARIANT_SAFE;
+        variants[variant_count++] = VARIANT_UNSAFE;
+    } else {
+        variants[variant_count++] = requested_variant;
+    }
+
+    for (int i = 0; i < variant_count; ++i) {
+        if (variants[i] != VARIANT_SAFE && variants[i] != VARIANT_UNSAFE) {
+            fprintf(stderr, "Invalid DAIE variant '%s'\n", variant_name(variants[i]));
+            return 2;
+        }
+    }
+
+    return run_comparison(func, variants, variant_count, start_bits, effective_end,
+                          progress_interval);
 }

@@ -1,0 +1,43 @@
+Function: inv
+Range: [0x3f800000, 0x3f800100)
+DAIE 1: inv_avx512 (safe)
+DAIE 2: inv_avx512_unsafe (unsafe)
+Base:   _mm512_div_ps(1.0f, x) [SLEEF has no AVX512 reciprocal/divide entry point here]
+Total values: 256
+Elapsed: 0.000 s
+Rate: 18918120 values/s
+
+=== Accuracy: inv_avx512 vs base ===
+Exact bit matches:          256
+Exact value matches:        256
+Class matches:              256
+Class mismatches:           0
+NaN pairs:                  0
+NaN payload mismatches:     0
+Zero sign matches:          0
+Zero sign mismatches:       0
+Inf sign matches:           0
+Inf sign mismatches:        0
+Finite pairs:               256
+Finite sign mismatches:     0
+Finite unequal values:      0
+Finite equal / bits differ: 0
+
+
+=== Accuracy: inv_avx512_unsafe vs base ===
+Exact bit matches:          256
+Exact value matches:        256
+Class matches:              256
+Class mismatches:           0
+NaN pairs:                  0
+NaN payload mismatches:     0
+Zero sign matches:          0
+Zero sign mismatches:       0
+Inf sign matches:           0
+Inf sign mismatches:        0
+Finite pairs:               256
+Finite sign mismatches:     0
+Finite unequal values:      0
+Finite equal / bits differ: 0
+
+

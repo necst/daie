@@ -1,16 +1,44 @@
-#!/usr/bin/env bash
+#!/bin/sh
+if [ -z "${RUN_COMPARE_ALL_BASH_REEXEC:-}" ]; then
+    if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+        old_ifs=$IFS
+        IFS=:
+        cleaned_ld_path=
+        conda_lib="${CONDA_PREFIX:+${CONDA_PREFIX}/lib}"
+        base_conda_lib="${HOME}/miniconda3/lib"
+        for path_entry in $LD_LIBRARY_PATH; do
+            case "${path_entry}" in
+                ""|"${conda_lib}"|"${base_conda_lib}")
+                    continue
+                    ;;
+            esac
+            if [ -z "${cleaned_ld_path}" ]; then
+                cleaned_ld_path="${path_entry}"
+            else
+                cleaned_ld_path="${cleaned_ld_path}:${path_entry}"
+            fi
+        done
+        IFS=$old_ifs
+        LD_LIBRARY_PATH="${cleaned_ld_path}"
+        export LD_LIBRARY_PATH
+    fi
+
+    RUN_COMPARE_ALL_BASH_REEXEC=1
+    export RUN_COMPARE_ALL_BASH_REEXEC
+    exec /bin/bash "$0" "$@"
+fi
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/bin"
 mkdir -p "${BUILD_DIR}"
 
-COMMON_CFLAGS=(
+CFLAGS=(
     -O3
     -march=native
     -mavx512f
     -mfma
-    -ffast-math
     -Wall
     -Wextra
 )
@@ -18,67 +46,118 @@ COMMON_CFLAGS=(
 SLEEF_CFLAGS=()
 SLEEF_LDFLAGS=()
 SLEEF_PREFIX=""
-if [[ -n "${SLEEF_ROOT:-}" ]] && [[ -f "${SLEEF_ROOT}/include/sleef.h" ]]; then
+if [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/include/sleef.h" ]]; then
     SLEEF_PREFIX="${SLEEF_ROOT}"
-elif [[ -n "${SLEEF_ROOT:-}" ]] && [[ -f "${SLEEF_ROOT}/build/include/sleef.h" ]]; then
+elif [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/build/include/sleef.h" ]]; then
     SLEEF_PREFIX="${SLEEF_ROOT}/build"
 elif [[ -f "${HOME}/sleef/include/sleef.h" ]]; then
     SLEEF_PREFIX="${HOME}/sleef"
 elif [[ -f "${HOME}/sleef/build/include/sleef.h" ]]; then
     SLEEF_PREFIX="${HOME}/sleef/build"
-elif [[ -n "${CONDA_PREFIX:-}" ]] && [[ -f "${CONDA_PREFIX}/include/sleef.h" ]]; then
+elif [[ -n "${CONDA_PREFIX:-}" && -f "${CONDA_PREFIX}/include/sleef.h" ]]; then
     SLEEF_PREFIX="${CONDA_PREFIX}"
+elif [[ -f "${HOME}/miniconda3/include/sleef.h" ]]; then
+    SLEEF_PREFIX="${HOME}/miniconda3"
 fi
 
-if [[ -n "${SLEEF_PREFIX}" ]]; then
-    SLEEF_CFLAGS+=("-DDAIE_ENABLE_SLEEF" "-I${SLEEF_PREFIX}/include")
-    SLEEF_LDFLAGS+=("-L${SLEEF_PREFIX}/lib" "-lsleef")
-    echo "SLEEF enabled via prefix=${SLEEF_PREFIX}"
-else
-    echo "SLEEF not enabled; using non-SLEEF defaults where needed"
+if [[ -z "${SLEEF_PREFIX}" ]]; then
+    echo "SLEEF not found. Set SLEEF_ROOT or install SLEEF in CONDA_PREFIX." >&2
+    exit 1
 fi
 
-build_and_run() {
-    local test_name="$1"
-    local src_file="$2"
-    local extra_define="${3:-}"
-    local out_suffix="${4:-}"
-    local out_bin="${BUILD_DIR}/${test_name}_cmp"
-    local out_log="${BUILD_DIR}/${test_name}${out_suffix}.out"
-    local extra_cflags=()
-    if [[ -n "${extra_define}" ]]; then
-        extra_cflags+=("${extra_define}")
-    fi
+SLEEF_CFLAGS+=("-DDAIE_ENABLE_SLEEF" "-I${SLEEF_PREFIX}/include")
+SLEEF_LDFLAGS+=("-L${SLEEF_PREFIX}/lib" "-lsleef")
+export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
-    echo ""
-    echo "=== Building ${test_name}${out_suffix} ==="
-    gcc "${COMMON_CFLAGS[@]}" \
-        "${SCRIPT_DIR}/${src_file}" \
-        "${SCRIPT_DIR}/DAIE.c" \
-        "${extra_cflags[@]}" \
-        "${SLEEF_CFLAGS[@]}" \
-        -o "${out_bin}" \
-        "${SLEEF_LDFLAGS[@]}" \
-        -lm
+print_usage() {
+    cat <<EOF
+Usage: $0 [inv|exp2|log2] [safe|unsafe|both] [start_bits] [end_bits_exclusive] [progress_interval]
+       $0 --smoke
+       $0 --build-only
 
-    echo "=== Running ${test_name}${out_suffix} ==="
-    "${out_bin}" | tee "${out_log}"
+Default:
+  Build test_math3_avx512 and run small smoke ranges for inv, log2, and exp2.
 
-    if [[ "${test_name}" == "log2" && -f "log2_debug.csv" ]]; then
-        cp "log2_debug.csv" "${BUILD_DIR}/log2_debug${out_suffix}.csv"
-    fi
-    if [[ "${test_name}" == "exp2" && -f "exp2_debug.csv" ]]; then
-        cp "exp2_debug.csv" "${BUILD_DIR}/exp2_debug${out_suffix}.csv"
-    fi
-    if [[ "${test_name}" == "inv" && -f "inv_debug.csv" ]]; then
-        cp "inv_debug.csv" "${BUILD_DIR}/inv_debug.csv"
-    fi
+Examples:
+  $0
+  $0 log2 both 0x3f800000 0x3f801000 1000000
+  $0 inv unsafe 0x00000000 0x01000000
+EOF
 }
 
-build_and_run "inv" "inv_vector.c" "" ""
+RUN_SMOKE=1
+RUN_SINGLE=0
+BUILD_ONLY=0
+MATH3_ARGS=()
 
-build_and_run "log2" "log_vector.c" "" ""
-build_and_run "exp2" "exp_vector.c" "" ""
+if [[ $# -gt 0 ]]; then
+    case "$1" in
+        -h|--help)
+            print_usage
+            exit 0
+            ;;
+        --smoke|--bench-only|--with-exhaustive-smoke)
+            RUN_SMOKE=1
+            shift
+            ;;
+        --build-only)
+            RUN_SMOKE=0
+            BUILD_ONLY=1
+            shift
+            ;;
+        --exhaustive|--exhaustive-only)
+            RUN_SMOKE=0
+            RUN_SINGLE=1
+            shift
+            MATH3_ARGS=("$@")
+            ;;
+        *)
+            RUN_SMOKE=0
+            RUN_SINGLE=1
+            MATH3_ARGS=("$@")
+            ;;
+    esac
+fi
+
+OUT_BIN="${BUILD_DIR}/test_math3_avx512"
+
+echo "SLEEF enabled via prefix=${SLEEF_PREFIX}"
+echo "LD_LIBRARY_PATH updated with ${SLEEF_PREFIX}/lib"
+echo ""
+echo "=== Building math3 AVX-512 harness ==="
+gcc "${CFLAGS[@]}" \
+    "${SCRIPT_DIR}/test_math3_avx512.c" \
+    "${SCRIPT_DIR}/DAIE.c" \
+    "${SLEEF_CFLAGS[@]}" \
+    -o "${OUT_BIN}" \
+    "${SLEEF_LDFLAGS[@]}" \
+    -lm
+
+echo "Built ${OUT_BIN}"
+
+if [[ "${BUILD_ONLY}" -eq 1 ]]; then
+    exit 0
+fi
+
+if [[ "${RUN_SINGLE}" -eq 1 ]]; then
+    if [[ ${#MATH3_ARGS[@]} -eq 0 ]]; then
+        echo "Missing math3 arguments." >&2
+        print_usage >&2
+        exit 2
+    fi
+    log_name="${BUILD_DIR}/test_math3_${MATH3_ARGS[0]}.out"
+    echo ""
+    echo "=== Running math3: ${MATH3_ARGS[*]} ==="
+    "${OUT_BIN}" "${MATH3_ARGS[@]}" | tee "${log_name}"
+fi
+
+if [[ "${RUN_SMOKE}" -eq 1 ]]; then
+    echo ""
+    echo "=== Running math3 smoke ranges ==="
+    "${OUT_BIN}" inv both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_inv_smoke.out"
+    "${OUT_BIN}" log2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_log2_smoke.out"
+    "${OUT_BIN}" exp2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_exp2_smoke.out"
+fi
 
 echo ""
-echo "Completed all AVX-512 fp32 custom-vs-default comparisons."
+echo "Completed requested AVX-512 fp32 comparisons."

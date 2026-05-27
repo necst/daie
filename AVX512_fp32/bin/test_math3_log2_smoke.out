@@ -1,0 +1,71 @@
+Function: log2
+Range: [0x3f800000, 0x3f800100)
+DAIE 1: log2_avx512 (safe)
+DAIE 2: log2_avx512_unsafe (unsafe)
+Base:   Sleef_log2f16_u35avx512f
+Total values: 256
+Elapsed: 0.000 s
+Rate: 13289726 values/s
+
+=== Accuracy: log2_avx512 vs base ===
+Exact bit matches:          132
+Exact value matches:        132
+Class matches:              256
+Class mismatches:           0
+NaN pairs:                  0
+NaN payload mismatches:     0
+Zero sign matches:          1
+Zero sign mismatches:       0
+Inf sign matches:           0
+Inf sign mismatches:        0
+Finite pairs:               255
+Finite sign mismatches:     0
+Finite unequal values:      124
+Finite equal / bits differ: 0
+
+Average ULP diff:           1.104839
+Max ULP diff:               2
+Average bfloat16 ULP diff:  0.000000
+Max bfloat16 ULP diff:      0
+
+Worst ULP case:
+  input = 0x3f80000f ( 1.000001788e+00)
+  daie  = 0x362d1f8e ( 2.579737611e-06, pos finite)
+  sleef = 0x362d1f8c ( 2.579737156e-06, pos finite)
+
+Worst bfloat16 ULP case:
+  input = 0x00000000 ( 0.000000000e+00)
+  daie  = 0x00000000 ( 0.000000000e+00, +0)
+  sleef = 0x00000000 ( 0.000000000e+00, +0)
+
+=== Accuracy: log2_avx512_unsafe vs base ===
+Exact bit matches:          132
+Exact value matches:        132
+Class matches:              256
+Class mismatches:           0
+NaN pairs:                  0
+NaN payload mismatches:     0
+Zero sign matches:          1
+Zero sign mismatches:       0
+Inf sign matches:           0
+Inf sign mismatches:        0
+Finite pairs:               255
+Finite sign mismatches:     0
+Finite unequal values:      124
+Finite equal / bits differ: 0
+
+Average ULP diff:           1.104839
+Max ULP diff:               2
+Average bfloat16 ULP diff:  0.000000
+Max bfloat16 ULP diff:      0
+
+Worst ULP case:
+  input = 0x3f80000f ( 1.000001788e+00)
+  daie  = 0x362d1f8e ( 2.579737611e-06, pos finite)
+  sleef = 0x362d1f8c ( 2.579737156e-06, pos finite)
+
+Worst bfloat16 ULP case:
+  input = 0x00000000 ( 0.000000000e+00)
+  daie  = 0x00000000 ( 0.000000000e+00, +0)
+  sleef = 0x00000000 ( 0.000000000e+00, +0)
+
