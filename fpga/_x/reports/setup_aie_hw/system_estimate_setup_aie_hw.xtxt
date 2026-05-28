@@ -1,0 +1,42 @@
+===============================================================================
+Version:    v++ v2023.1.2 (64-bit)
+Build:      SW Build 3928128 on 2023-08-08-14:42:48
+Copyright:  Copyright 1986-2023 Xilinx, Inc. All Rights Reserved.
+Created:    Thu May 28 21:41:43 2026
+===============================================================================
+
+-------------------------------------------------------------------------------
+Design Name:             setup_aie_hw
+Target Device:           xilinx:vck5000:gen4x8_qdma_2:202220.1
+Target Clock:            299.996999MHz
+Total number of kernels: 1
+-------------------------------------------------------------------------------
+
+Kernel Summary
+Kernel Name  Type  Target              OpenCL Library  Compute Units
+-----------  ----  ------------------  --------------  -------------
+setup_aie    c     fpga0:OCL_REGION_0  setup_aie_hw    1
+
+
+-------------------------------------------------------------------------------
+OpenCL Binary:     setup_aie_hw
+Kernels mapped to: clc_region
+
+Timing Information (MHz)
+Compute Unit  Kernel Name  Module Name                         Target Frequency  Estimated Frequency
+------------  -----------  ----------------------------------  ----------------  -------------------
+setup_aie_1   setup_aie    setup_aie_Pipeline_VITIS_LOOP_61_1  300.300293        411.015198
+setup_aie_1   setup_aie    setup_aie                           300.300293        411.015198
+
+Latency Information
+Compute Unit  Kernel Name  Module Name                         Start Interval  Best (cycles)  Avg (cycles)  Worst (cycles)  Best (absolute)  Avg (absolute)  Worst (absolute)
+------------  -----------  ----------------------------------  --------------  -------------  ------------  --------------  ---------------  --------------  ----------------
+setup_aie_1   setup_aie    setup_aie_Pipeline_VITIS_LOOP_61_1  3 ~ 536870914   3              268435458     536870914       9.999 ns         0.895 sec       1.789 sec
+setup_aie_1   setup_aie    setup_aie                           80 ~ 536870991  79             268435534     536870990       0.263 us         0.895 sec       1.789 sec
+
+Area Information
+Compute Unit  Kernel Name  Module Name                         FF    LUT   DSP  BRAM  URAM
+------------  -----------  ----------------------------------  ----  ----  ---  ----  ----
+setup_aie_1   setup_aie    setup_aie_Pipeline_VITIS_LOOP_61_1  35    149   0    0     0
+setup_aie_1   setup_aie    setup_aie                           1657  2011  0    8     0
+-------------------------------------------------------------------------------

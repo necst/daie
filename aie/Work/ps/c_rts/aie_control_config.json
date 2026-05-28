@@ -1,0 +1,30 @@
+{
+    "schema_version": {
+        "major": "1",
+        "minor": "0",
+        "patch": "0"
+    },
+    "aie_metadata": {
+        "graphs": {
+            "graph0": {
+                "id": 0,
+                "name": "aie_graph",
+                "pl_kernel_instance_names": []
+            }
+        },
+        "RTPs": {},
+        "GMIOs": {},
+        "PLIOs": {
+            "plio0": {
+                "id": 0,
+                "name": "aie_graph.in_1",
+                "logical_name": "in_plio_1"
+            },
+            "plio1": {
+                "id": 1,
+                "name": "aie_graph.out_1",
+                "logical_name": "out_plio_1"
+            }
+        }
+    }
+}

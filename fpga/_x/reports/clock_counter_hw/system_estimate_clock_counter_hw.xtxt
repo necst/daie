@@ -1,0 +1,42 @@
+===============================================================================
+Version:    v++ v2023.1.2 (64-bit)
+Build:      SW Build 3928128 on 2023-08-08-14:42:48
+Copyright:  Copyright 1986-2023 Xilinx, Inc. All Rights Reserved.
+Created:    Thu May 28 21:46:42 2026
+===============================================================================
+
+-------------------------------------------------------------------------------
+Design Name:             clock_counter_hw
+Target Device:           xilinx:vck5000:gen4x8_qdma_2:202220.1
+Target Clock:            299.996999MHz
+Total number of kernels: 1
+-------------------------------------------------------------------------------
+
+Kernel Summary
+Kernel Name    Type  Target              OpenCL Library    Compute Units
+-------------  ----  ------------------  ----------------  -------------
+clock_counter  c     fpga0:OCL_REGION_0  clock_counter_hw  1
+
+
+-------------------------------------------------------------------------------
+OpenCL Binary:     clock_counter_hw
+Kernels mapped to: clc_region
+
+Timing Information (MHz)
+Compute Unit     Kernel Name    Module Name                        Target Frequency  Estimated Frequency
+---------------  -------------  ---------------------------------  ----------------  -------------------
+clock_counter_1  clock_counter  clock_counter_Pipeline_count_loop  300.300293        643.50061
+clock_counter_1  clock_counter  clock_counter                      300.300293        411.015198
+
+Latency Information
+Compute Unit     Kernel Name    Module Name                        Start Interval  Best (cycles)  Avg (cycles)  Worst (cycles)  Best (absolute)  Avg (absolute)  Worst (absolute)
+---------------  -------------  ---------------------------------  --------------  -------------  ------------  --------------  ---------------  --------------  ----------------
+clock_counter_1  clock_counter  clock_counter_Pipeline_count_loop  undef           undef          undef         undef           undef            undef           undef
+clock_counter_1  clock_counter  clock_counter                      undef           undef          undef         undef           undef            undef           undef
+
+Area Information
+Compute Unit     Kernel Name    Module Name                        FF    LUT   DSP  BRAM  URAM
+---------------  -------------  ---------------------------------  ----  ----  ---  ----  ----
+clock_counter_1  clock_counter  clock_counter_Pipeline_count_loop  67    136   0    0     0
+clock_counter_1  clock_counter  clock_counter                      1192  1416  0    4     0
+-------------------------------------------------------------------------------

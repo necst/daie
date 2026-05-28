@@ -1,0 +1,39 @@
+INFO: [aiecompiler 77-3355] ###[Start]: Reading in platform specification from /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa
+INFO: [aiecompiler 55-2053] elapsed time for repository (/home/xilinx/Vivado/2023.1/data/embeddedsw) loading 2 seconds
+INFO: [aiecompiler 77-3354] ###[Finish]:  Reading in platform specification from /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa
+INFO: [aiecompiler 77-3379] Extracted physical device part from platform is : xcvc1902-vsvd1760-2MP-e-S 
+INFO: [aiecompiler 77-297] Cmd Line : /home/xilinx/Vitis/2023.1/aietools/bin/unwrapped/lnx64.o/aiecompiler --target=x86sim --platform=/opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa --include=src --include=../common --workdir=./Work src/graph.cpp 
+INFO: [aiecompiler 77-349] Starting Dataflow Frontend with input 'src/graph.cpp'
+INFO: [aiecompiler 77-404] Executing Cmd: ${XILINX_VITIS_AIETOOLS}/tps/lnx64/gcc/bin/g++ -E -std=c++17 -D__ADF_FRONTEND__ -D__AIEARCH__=10 -I/home/xilinx/Vitis/2023.1/aietools/include  -I .  -I src -I ../common -I ${XILINX_HLS}/include src/graph.cpp > ./Work/temp/graph.ii
+INFO: [aiecompiler 77-404] Executing Cmd: graph_preprocessor ./Work/temp/graph.ii -o ./Work/temp/graph.processed.ii -report-core-dump  -- -std=c++17  -ftemplate-depth=2048  -Wno-return-stack-address  -Wno-missing-declarations  -Wno-parentheses-equality  -Wno-shift-negative-value  
+INFO: [aiecompiler 77-404] Executing Cmd: ${XILINX_VITIS_AIETOOLS}/tps/lnx64/gcc/bin/g++  -std=c++17  -I .  ./Work/temp/graph.processed.ii -o ./Work/temp/graph.out -L /home/xilinx/Vitis/2023.1/aietools/lib/lnx64.o -g -O0 -Wl,--unresolved-symbols=ignore-all  -Wno-return-stack-address  -Wno-missing-declarations  -lxv_meir_frontend  -lxv_adf_api_frontend 
+INFO: [aiecompiler 77-404] Executing Cmd: ./Work/temp/graph.out -I src -I ../common -workdir=./Work -aiearch=aie -log-level=1 --pl-axi-lite=0 --enable-multi-layer=0 --disable-dma-autostart=0 --enable-light-cdo=0
+INFO: [aiecompiler 77-44894] Executing Cmd: aieir_be --time-passes=0  --disable-om-fifo-insertion=false  --logcfg-file=  --trace-plio-width=64  --pl-freq=0  --show-loggers=false  --fast-nonlinearfloats=false  --broadcast-enable-core=true  --high-performance=false  --kernel-address-location=false  --target=x86sim --swfifo-threshold=40  --single-mm2s-channel=false  --workdir=./Work  --exit-after=complete  --event-trace-config=  --test-iterations=-1  --stacksize=1024  --known-tripcount=false  --platform=/opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa  --event-trace-custom-config=  --output-archive=libadf.a  --write-partitioned-file=true  --schemafile=AIEGraphSchema.json  --disable-multirate=false  --include="src" --include="../common" --fastmath=false  --event-trace-advanced-mapping=0  --lock-fence-mode=0  --enable-reconfig=false  --gen-graph-cleanup=false  --use-canonical-net-names=false  --event-trace-port=gmio --use-phy-shim=true  --xlopt=1  --graph-iterator-event=false  --trace-aiesim-option=0  --mapped-soln-udm=  --optimize-pktids=false  --no-init=false  --adf-api-log-level=2  --num-trace-streams=16  --fast-floats=true  --quiet=false  --exec-timed=0  --routed-soln-udm=  --large-kernel-program=false  --enable-profiling=false  --runtime-opt=false  --part=  --disable-transform-merge-broadcast=false  --verbose=false  --kernel-compile-replacement=  --event-trace-bounding-box=  --heapsize=1024  --logical-arch=  --enable-reconfig-dma-autostart=false  --nodot-graph=false  --disable-dma-autostart=false  --disable-transform-broadcast-split=true  --json=./Work/temp/graph.json
+INFO: [aiecompiler 77-3355] ###[Start]: Reading in platform specification from /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa
+INFO: [aiecompiler 55-2053] elapsed time for repository (/home/xilinx/Vivado/2023.1/data/embeddedsw) loading 0 seconds
+INFO: [aiecompiler 77-3354] ###[Finish]:  Reading in platform specification from /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa
+INFO: [aiecompiler 77-757] Opening input file: ./Work/temp/graph.json
+INFO: [aiecompiler 77-43940] Emitting AIEIr in file: ./Work/temp/graph_aieir_dump.txt
+INFO: [aiecompiler 77-656] Processing Graph 'root'
+INFO: [aiecompiler 77-5917] Repetition count for aie_graph.my_kernel_1 is 1.
+INFO: [aiecompiler 77-5607] ### Entering X86Sim Switch Configuration pass
+INFO: [aiecompiler 77-5606] ### Done with X86Sim Switch Configuration pass
+INFO: [aiecompiler 77-610] Performing x86Sim Graph Analysis
+INFO: [aiecompiler 77-600] Emitting x86Sim Code
+INFO: [aiecompiler 77-608] New x86Sim Code Generation Complete
+INFO: [aiecompiler 77-599] Building simulation executable
+INFO: [aiecompiler 77-404] Executing Cmd: make -j4 -C ./Work/pthread -f makefile -O --no-print-directory all 
+INFO: [aiecompiler 77-43881] ### Entering Packager pass
+INFO: [aiecompiler 77-4236] Adding hardware components under: ./Work/temp/hw.o  
+INFO: [aiecompiler 77-4237] Adding software components under: ./Work/temp/sw.o  
+INFO: [aiecompiler 77-4235] Adding emulation and config components under: ./Work/temp/cfg.o 
+INFO: [aiecompiler 77-1086] Generating hand-off archive: libadf.a
+INFO: [aiecompiler 77-43880] ### Done with Packager pass (0 secs)
+INFO: [aiecompiler 77-44877] Run completed. Find additional information in:
+	Guidance: ./Work/reports/guidance.html
+
+INFO: [aiecompiler 77-44878] Use the vitis_analyzer tool to visualize and navigate the relevant reports. Run: 
+	vitis_analyzer ./Work/graph.aiecompile_summary
+
+Compilation Complete
+(WARNING:0, CRITICAL-WARNING:0, ERROR:0)

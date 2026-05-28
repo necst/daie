@@ -1,0 +1,21 @@
+INFO: [v++ 60-1306] Additional information associated with this v++ compile can be found at:
+	Reports: /home/gsorrentino/projects/daie_v1/fpga/_x/reports/sink_from_aie_hw
+	Log files: /home/gsorrentino/projects/daie_v1/fpga/_x/logs/sink_from_aie_hw
+INFO: [v++ 60-1548] Creating build summary session with primary output /home/gsorrentino/projects/daie_v1/fpga/sink_from_aie_hw.xo.compile_summary, at Thu May 28 21:41:54 2026
+INFO: [v++ 60-1315] Creating rulecheck session with output '/home/gsorrentino/projects/daie_v1/fpga/_x/reports/sink_from_aie_hw/v++_compile_sink_from_aie_hw_guidance.html', at Thu May 28 21:41:54 2026
+INFO: [v++ 60-895]   Target platform: /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/xilinx_vck5000_gen4x8_qdma_2_202220_1.xpfm
+INFO: [v++ 60-1578]   This platform contains Xilinx Shell Archive '/opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa'
+INFO: [v++ 74-78] Compiler Version string: 2023.1
+INFO: [v++ 60-585] Compiling for hardware target
+INFO: [v++ 60-423]   Target device: xilinx_vck5000_gen4x8_qdma_2_202220_1
+INFO: [v++ 60-242] Creating kernel: 'sink_from_aie'
+
+===>The following messages were generated while  performing high-level synthesis for kernel: sink_from_aie Log file: /home/gsorrentino/projects/daie_v1/fpga/_x/sink_from_aie_hw/sink_from_aie/vitis_hls.log :
+ERROR: [v++ 207-3776] use of undeclared identifier 'ap_uint' (/home/gsorrentino/projects/daie_v1/fpga/sink_from_aie.hpp:12:21)
+ERROR: [v++ 207-7] expected ')' (/home/gsorrentino/projects/daie_v1/fpga/sink_from_aie.hpp:13:6)
+ERROR: [v++ 60-300] Failed to build kernel(ip) sink_from_aie, see log for details: /home/gsorrentino/projects/daie_v1/fpga/_x/sink_from_aie_hw/sink_from_aie/vitis_hls.log
+ERROR: [v++ 60-773] In '/home/gsorrentino/projects/daie_v1/fpga/_x/sink_from_aie_hw/sink_from_aie/vitis_hls.log', caught Tcl error: ERROR: [HLS 207-3776] use of undeclared identifier 'ap_uint' (/home/gsorrentino/projects/daie_v1/fpga/sink_from_aie.hpp:12:21)
+ERROR: [v++ 60-773] In '/home/gsorrentino/projects/daie_v1/fpga/_x/sink_from_aie_hw/sink_from_aie/vitis_hls.log', caught Tcl error: ERROR: [HLS 207-7] expected ')' (/home/gsorrentino/projects/daie_v1/fpga/sink_from_aie.hpp:13:6)
+ERROR: [v++ 60-599] Kernel compilation failed to complete
+ERROR: [v++ 60-592] Failed to finish compilation
+INFO: [v++ 60-1653] Closing dispatch client.

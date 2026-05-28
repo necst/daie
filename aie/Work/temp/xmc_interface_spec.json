@@ -1,0 +1,52 @@
+{
+    "inputs": [
+        {
+            "type": "plio",
+            "dataFile": "data/in_plio_source_1.txt",
+            "dataWidth": "32",
+            "frequency": 0.0,
+            "hex": false,
+            "logicalName": "in_plio_1",
+            "direction": "input",
+            "index": 0,
+            "ports": [
+                {
+                    "portName": "in[0]",
+                    "qualifiedName": "aie_graph.my_kernel_1",
+                    "graphName": "aie_graph",
+                    "graphType": "my_graph",
+                    "type": "stream",
+                    "elementType": "int32",
+                    "direction": "in",
+                    "blockSize": 0
+                }
+            ],
+            "qualifiedGraphPortAliasNames": []
+        }
+    ],
+    "outputs": [
+        {
+            "type": "plio",
+            "dataFile": "data/out_plio_sink_1.txt",
+            "dataWidth": "32",
+            "frequency": 0.0,
+            "hex": false,
+            "logicalName": "out_plio_1",
+            "direction": "output",
+            "index": 0,
+            "ports": [
+                {
+                    "portName": "out[0]",
+                    "qualifiedName": "aie_graph.my_kernel_1",
+                    "graphName": "aie_graph",
+                    "graphType": "my_graph",
+                    "type": "stream",
+                    "elementType": "int32",
+                    "direction": "out",
+                    "blockSize": 0
+                }
+            ],
+            "qualifiedGraphPortAliasNames": []
+        }
+    ]
+}

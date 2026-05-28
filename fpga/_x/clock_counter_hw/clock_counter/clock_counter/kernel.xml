@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root versionMajor="1" versionMinor="5">
+  <kernel name="clock_counter" language="c" vlnv="xilinx.com:hls:clock_counter:1.0" attributes="" hash="" preferredWorkGroupSizeMultiple="0" workGroupSize="1" debug="true" compileOptions=" -g" profileType="" interrupt="true" hwControlProtocol="ap_ctrl_chain" countedAutoRestart="0" deadlockDetection="local" mailbox="none" swReset="false">
+    <ports>
+      <port name="M_AXI_GMEM0" mode="master" range="0xFFFFFFFF" dataWidth="64" portType="addressable" base="0x0"/>
+      <port name="START_S" mode="read_only" dataWidth="8" portType="stream"/>
+      <port name="END_S" mode="read_only" dataWidth="8" portType="stream"/>
+      <port name="S_AXI_CONTROL" mode="slave" range="0x101C" dataWidth="32" portType="addressable" base="0x0"/>
+    </ports>
+    <args>
+      <arg name="start_s" addressQualifier="4" id="0" port="START_S" size="0x0" offset="0x0" hostOffset="0x0" hostSize="0x8" type="stream&lt;ap_uint&lt;8>, 0>&amp;" origName="start_s" origUse="variable"/>
+      <arg name="end_s" addressQualifier="4" id="1" port="END_S" size="0x0" offset="0x0" hostOffset="0x0" hostSize="0x8" type="stream&lt;ap_uint&lt;8>, 0>&amp;" origName="end_s" origUse="variable"/>
+      <arg name="cycles" addressQualifier="1" id="2" port="M_AXI_GMEM0" size="0x8" offset="0x10" hostOffset="0x0" hostSize="0x8" type="void*"/>
+    </args>
+    <compileWorkGroupSize x="1" y="1" z="1"/>
+    <maxWorkGroupSize x="1" y="1" z="1"/>
+  </kernel>
+</root>

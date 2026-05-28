@@ -1,0 +1,237 @@
+<ENTRY>
+{
+ "thisFile": "/home/gsorrentino/projects/daie_v1/fpga/setup_aie_hw.xo.compile_summary",
+ "connectId": "",
+ "serverToken": "",
+ "timestamp": "0"
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_CmdStep",
+ "dateTimestamp": "Thu May 28 21:40:58 2026",
+ "timestampMillis": "1780004458771",
+ "buildStep": {
+  "cmdId": "52f31025-1be9-41f8-a9f2-ad4006c3f879",
+  "name": "v++",
+  "logFile": "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie_hw.steps.log",
+  "commandLine": "/home/xilinx/Vitis/2023.1/bin/unwrapped/lnx64.o/v++  --vivado.prop \"run.__KERNEL__.{STEPS.SYNTH_DESIGN.ARGS.MORE OPTIONS}={-directive sdx_optimization_effort_high}\" --advanced.misc \"report=type report_timing_summary name impl_report_timing_summary_route_design_summary steps {route_design} runs {impl_1} options {-max_paths 10}\" --advanced.misc \"report=type report_timing_summary name impl_report_timing_summary_post_route_phys_opt_design_summary steps {post_route_phys_opt_design} runs {impl_1} options {-max_paths 10}\" --platform xilinx_vck5000_gen4x8_qdma_2_202220_1 -t hw -s -g --kernel setup_aie -c -o setup_aie_hw.xo setup_aie.cpp ",
+  "args": [
+   "--platform",
+   "xilinx_vck5000_gen4x8_qdma_2_202220_1",
+   "-t",
+   "hw",
+   "-s",
+   "-g",
+   "--kernel",
+   "setup_aie",
+   "-c",
+   "-o",
+   "setup_aie_hw.xo",
+   "setup_aie.cpp"
+  ],
+  "iniFiles": [],
+  "cwd": "/home/gsorrentino/projects/daie_v1/fpga"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Status",
+ "dateTimestamp": "Thu May 28 21:40:58 2026",
+ "timestampMillis": "1780004458771",
+ "status": {
+  "cmdId": "52f31025-1be9-41f8-a9f2-ad4006c3f879",
+  "state": "CS_RUNNING"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_FlowMetaData",
+ "dateTimestamp": "Thu May 28 21:41:03 2026",
+ "timestampMillis": "1780004463374",
+ "buildSummary": {
+  "hardwarePlatform": "xilinx_vck5000_gen4x8_qdma_2_202220_1.xpfm",
+  "hardwareDsa": "",
+  "platformDirectory": "/opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1",
+  "runtime": "OpenCL",
+  "systemConfig": "Linux",
+  "flow": "BF_COMPILE",
+  "target": "TT_HW",
+  "kernels": [
+   {
+    "base": {
+     "type": "KERNEL",
+     "name": "setup_aie",
+     "file": "/home/gsorrentino/projects/daie_v1/fpga/setup_aie_hw.xo",
+     "reports": [],
+     "uuid": ""
+    },
+    "sources": [
+     "/home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp"
+    ],
+    "psSources": [],
+    "cuNames": [],
+    "type": "HLS",
+    "frequency": 0,
+    "freqUnits": ""
+   }
+  ],
+  "toolVersion": "Vitis V++ Compiler Release 2023.1.2. SW Build 3928128 on 2023-08-08-14:42:48"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_SubCmdStep",
+ "dateTimestamp": "Thu May 28 21:41:03 2026",
+ "timestampMillis": "1780004463376",
+ "buildStep": {
+  "cmdId": "cf10adcb-e12a-4da0-8c12-54a28c51f5c6",
+  "name": "vitis_hls",
+  "logFile": "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/vitis_hls.log",
+  "commandLine": "vitis_hls -f /home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie.tcl -messageDb vitis_hls.pb",
+  "args": [
+   "vitis_hls",
+   "-f",
+   "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie.tcl",
+   "-messageDb",
+   "vitis_hls.pb"
+  ],
+  "iniFiles": [],
+  "cwd": "/home/gsorrentino/projects/daie_v1/fpga"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Status",
+ "dateTimestamp": "Thu May 28 21:41:03 2026",
+ "timestampMillis": "1780004463377",
+ "status": {
+  "cmdId": "cf10adcb-e12a-4da0-8c12-54a28c51f5c6",
+  "state": "CS_RUNNING"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Status",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503624",
+ "status": {
+  "cmdId": "cf10adcb-e12a-4da0-8c12-54a28c51f5c6",
+  "state": "CS_PASSED"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503630",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.design.xml",
+  "name": "setup_aie",
+  "fileType": "XML",
+  "reportType": "KERNEL_HLS_REPORT",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503630",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/.message_syn.xml",
+  "name": "setup_aie",
+  "fileType": "XML",
+  "reportType": "KERNEL_HLS_DRC_SYNTHESIS",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503631",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/reports/setup_aie_hw/hls_reports/setup_aie_csynth.rpt",
+  "name": "setup_aie",
+  "fileType": "TEXT",
+  "reportType": "KERNEL_HLS_CSYNTH",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503631",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/syn/report/setup_aie_csynth.xml",
+  "name": "setup_aie",
+  "fileType": "XML",
+  "reportType": "KERNEL_HLS_CSYNTH",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503633",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/reports/setup_aie_hw/system_estimate_setup_aie_hw.xtxt",
+  "name": "",
+  "fileType": "TEXT",
+  "reportType": "GLOBAL_SYSTEM_ESTIMATE",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Status",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503656",
+ "status": {
+  "cmdId": "52f31025-1be9-41f8-a9f2-ad4006c3f879",
+  "state": "CS_PASSED"
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503708",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/reports/setup_aie_hw/v++_compile_setup_aie_hw_guidance.html",
+  "name": "",
+  "fileType": "HTML",
+  "reportType": "GLOBAL_RULECHECK_GUIDANCE",
+  "cmdId": ""
+ }
+}
+</ENTRY>
+<ENTRY>
+{
+ "type": "ET_Report",
+ "dateTimestamp": "Thu May 28 21:41:43 2026",
+ "timestampMillis": "1780004503708",
+ "report": {
+  "path": "/home/gsorrentino/projects/daie_v1/fpga/_x/v++_compile_setup_aie_hw_guidance.pb3",
+  "name": "",
+  "fileType": "BINARY_PROTOBUF",
+  "reportType": "GLOBAL_RULECHECK_GUIDANCE",
+  "cmdId": ""
+ }
+}
+</ENTRY>

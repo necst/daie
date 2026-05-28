@@ -1,0 +1,7 @@
+clock_counter_flow_control_loop_pipe_sequential_init
+clock_counter_gmem0_m_axi
+clock_counter_control_s_axi
+clock_counter_regslice_both
+clock_counter_regslice_both
+clock_counter_Pipeline_count_loop
+clock_counter

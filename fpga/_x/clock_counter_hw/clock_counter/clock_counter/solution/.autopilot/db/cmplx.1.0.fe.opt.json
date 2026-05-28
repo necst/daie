@@ -1,0 +1,14 @@
+{
+  "0": {
+    "basicblocks": 5,
+    "calls": "",
+    "file": "clock_counter.cpp",
+    "fileloc": 7,
+    "instructions": 32,
+    "name": "clock_counter",
+    "stores": {
+      "T": 1
+    },
+    "total_instructions": 75
+  }
+}

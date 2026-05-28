@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="clock_counter_hw" dir="">
+  <FileSets>
+    <FileSet Name="kernel_clock_counter" Type="DesignSrcs">
+      <File Path="/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp"/>
+      <Config/>
+    </FileSet>
+  </FileSets>
+  <Runs/>
+</project>

@@ -1,0 +1,181 @@
+--- !Passed
+Pass:            reflow-burst-inference
+Name:            BurstInferred
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          'Sequential '
+  - Direction:       read
+  - String:          ' of '
+  - Length:          variable
+  - String:          ' length'
+  - String:          ' has been inferred'
+  - String:          ' _XLX_SEP_ '
+  - AccessID:        input5seq
+  - ArrayName:       input
+  - String:          ' '
+  - BundleName:      gmem0
+  - String:          ' '
+  - LoopName:        VITIS_LOOP_61_1
+  - String:          ' '
+  - LoopLoc:         '/home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp:61:22'
+  - String:          ' '
+  - Function:        setup_aie
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 34, Column: 0 }
+  - String:          ' '
+  - String:          ' _XLX_SEP_ '
+  - OrigAccess:      load
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 62, Column: 28 }
+  - OrigDirection:   read
+  - OrigID:          for.inc.load.12
+  - OrigAccess:      load
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 63, Column: 29 }
+  - OrigDirection:   read
+  - OrigID:          for.inc.load.15
+  - OrigAccess:      load
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 64, Column: 29 }
+  - OrigDirection:   read
+  - OrigID:          for.inc.load.18
+  - OrigAccess:      load
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 65, Column: 30 }
+  - OrigDirection:   read
+  - OrigID:          for.inc.load.21
+...
+--- !Passed
+Pass:            reflow-burst-widen
+Name:            BurstWidened
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          'Sequential '
+  - Direction:       read
+  - String:          ' of '
+  - Length:          variable
+  - String:          ' length has been widened by '
+  - Factor:          '4'
+  - String:          ' _XLX_SEP_ '
+  - OrigAccess:      call
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 61, Column: 22 }
+  - OrigDirection:   read
+  - OrigID:          input5seq
+  - String:          ' _XLX_SEP_ '
+  - AccessID:        wseq
+  - ArrayName:       input
+  - String:          ' '
+  - BundleName:      gmem0
+  - String:          ' '
+  - LoopName:        VITIS_LOOP_61_1
+  - String:          ' '
+  - LoopLoc:         '/home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp:61:22'
+  - String:          ' '
+  - Function:        setup_aie
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 34, Column: 0 }
+  - String:          ' '
+...
+--- !Missed
+Pass:            reflow-burst-widen
+Name:            BadAccessLen
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          Sequential access length is not divisible by 2
+  - String:          ' _XLX_SEP_ '
+  - OrigAccess:      call
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 61, Column: 22 }
+  - OrigDirection:   read
+  - OrigID:          wseq
+  - ArrayName:       input
+  - String:          ' '
+  - BundleName:      gmem0
+  - String:          ' '
+  - LoopName:        VITIS_LOOP_61_1
+  - String:          ' '
+  - LoopLoc:         '/home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp:61:22'
+  - String:          ' '
+  - Function:        setup_aie
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 34, Column: 0 }
+  - String:          ' '
+...
+--- !Missed
+Pass:            reflow-burst-widen
+Name:            BadStartIndexAlignment
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          Start index of the access is unaligned
+  - String:          ' _XLX_SEP_ '
+  - OrigAccess:      call
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 61, Column: 22 }
+  - OrigDirection:   read
+  - OrigID:          wseq
+  - ArrayName:       input
+  - String:          ' '
+  - BundleName:      gmem0
+  - String:          ' '
+  - LoopName:        VITIS_LOOP_61_1
+  - String:          ' '
+  - LoopLoc:         '/home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp:61:22'
+  - String:          ' '
+  - Function:        setup_aie
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 34, Column: 0 }
+  - String:          ' '
+...
+--- !Passed
+Pass:            reflow-burst-summary
+Name:            BurstInferredVerboseSummary
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          'Multiple burst '
+  - Direction:       reads
+  - String:          ' of '
+  - Length:          variable
+  - String:          ' length and bit width '
+  - Width:           '128'
+  - String:          ' has been inferred.'
+  - String:          ' These burst requests might be further partitioned into multiple requests during RTL generation, based on max_read_burst_length or max_write_burst_length settings.'
+  - String:          ' _XLX_SEP_ '
+  - AccessID:        seq
+  - ArrayName:       ''
+  - String:          ' '
+  - BundleName:      gmem0
+  - String:          ' '
+  - Function:        setup_aie
+    DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                       Line: 34, Column: 0 }
+  - String:          ' '
+...
+--- !Passed
+Pass:            reflow-burst-summary
+Name:            BurstInferredSummary
+DebugLoc:        { File: /home/gsorrentino/projects/daie_v1/fpga/setup_aie.cpp, 
+                   Line: 61, Column: 22 }
+Function:        setup_aie
+Args:            
+  - String:          'Multiple burst '
+  - Direction:       reads
+  - String:          ' of '
+  - Length:          variable
+  - String:          ' length and bit width '
+  - Width:           '128'
+  - String:          ' has been inferred on bundle '''
+  - BundleName:      gmem0
+  - String:          '''.'
+  - String:          ' These burst requests might be further partitioned into multiple requests during RTL generation, based on max_read_burst_length or max_write_burst_length settings.'
+...

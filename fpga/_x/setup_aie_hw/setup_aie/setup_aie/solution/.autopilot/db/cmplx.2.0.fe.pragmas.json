@@ -1,0 +1,14 @@
+{
+  "0": {
+    "basicblocks": 7,
+    "calls": "",
+    "file": "setup_aie.cpp",
+    "fileloc": 29,
+    "instructions": 54,
+    "loads": {
+      "T": 4
+    },
+    "name": "setup_aie",
+    "total_instructions": 54
+  }
+}

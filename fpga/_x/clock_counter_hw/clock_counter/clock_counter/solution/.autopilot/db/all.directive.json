@@ -1,0 +1,23 @@
+[
+  {
+    "functionLabel": "",
+    "functionName": "clock_counter",
+    "id": 0,
+    "ifcond": "",
+    "insert_position": "",
+    "label": "",
+    "pragma": {
+      "name": "TOP",
+      "option": [
+        {
+          "name": "name",
+          "value": "clock_counter"
+        }
+      ]
+    },
+    "slx": false,
+    "sourceFile": "/home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter/clock_counter.tcl",
+    "sourceLine": 27,
+    "success": true
+  }
+]

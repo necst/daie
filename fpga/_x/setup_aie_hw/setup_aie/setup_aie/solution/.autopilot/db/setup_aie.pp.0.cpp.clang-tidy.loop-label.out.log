@@ -1,0 +1,30 @@
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:1781:7: warning: Added loop label VITIS_LOOP_1213_1:   [xilinx-label-all-loops]
+      for (i = 0; i < __N - 1; ++i) {
+      ^~~
+      VITIS_LOOP_1213_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:1781:7: note: FIX-IT applied suggested code changes
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2755:5: warning: Added loop label VITIS_LOOP_676_1:   [xilinx-label-all-loops]
+    for (unsigned i = low; i != high; ++i) {
+    ^~~
+    VITIS_LOOP_676_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2755:5: note: FIX-IT applied suggested code changes
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2769:5: warning: Added loop label VITIS_LOOP_690_1:   [xilinx-label-all-loops]
+    for (unsigned i = low; i != high; ++i) {
+    ^~~
+    VITIS_LOOP_690_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2769:5: note: FIX-IT applied suggested code changes
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2783:5: warning: Added loop label VITIS_LOOP_704_1:   [xilinx-label-all-loops]
+    for (unsigned i = low; i != high; ++i) {
+    ^~~
+    VITIS_LOOP_704_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:2783:5: note: FIX-IT applied suggested code changes
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:4394:7: warning: Added loop label VITIS_LOOP_1247_1:   [xilinx-label-all-loops]
+      for (i = 0; i < __N - 1; ++i) {
+      ^~~
+      VITIS_LOOP_1247_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:4394:7: note: FIX-IT applied suggested code changes
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:6214:5: warning: Added loop label VITIS_LOOP_61_1:   [xilinx-label-all-loops]
+    for (int j = 0; j < size_loop; j++) {
+    ^~~
+    VITIS_LOOP_61_1: 
+/home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/setup_aie/solution/.autopilot/db/setup_aie.pp.0.cpp:6214:5: note: FIX-IT applied suggested code changes

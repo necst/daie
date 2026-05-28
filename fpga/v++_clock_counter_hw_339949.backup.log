@@ -1,0 +1,19 @@
+INFO: [v++ 60-1306] Additional information associated with this v++ compile can be found at:
+	Reports: /home/gsorrentino/projects/daie_v1/fpga/_x/reports/clock_counter_hw
+	Log files: /home/gsorrentino/projects/daie_v1/fpga/_x/logs/clock_counter_hw
+INFO: [v++ 60-1548] Creating build summary session with primary output /home/gsorrentino/projects/daie_v1/fpga/clock_counter_hw.xo.compile_summary, at Thu May 28 21:43:51 2026
+INFO: [v++ 60-1315] Creating rulecheck session with output '/home/gsorrentino/projects/daie_v1/fpga/_x/reports/clock_counter_hw/v++_compile_clock_counter_hw_guidance.html', at Thu May 28 21:43:51 2026
+INFO: [v++ 60-895]   Target platform: /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/xilinx_vck5000_gen4x8_qdma_2_202220_1.xpfm
+INFO: [v++ 60-1578]   This platform contains Xilinx Shell Archive '/opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa'
+INFO: [v++ 74-78] Compiler Version string: 2023.1
+INFO: [v++ 60-585] Compiling for hardware target
+INFO: [v++ 60-423]   Target device: xilinx_vck5000_gen4x8_qdma_2_202220_1
+INFO: [v++ 60-242] Creating kernel: 'clock_counter'
+
+===>The following messages were generated while  performing high-level synthesis for kernel: clock_counter Log file: /home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter/vitis_hls.log :
+ERROR: [v++ 214-157] Top function not found: there is no function named 'clock_counter'
+ERROR: [v++ 60-300] Failed to build kernel(ip) clock_counter, see log for details: /home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter/vitis_hls.log
+ERROR: [v++ 60-773] In '/home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter/vitis_hls.log', caught Tcl error: ERROR: [HLS 214-157] Top function not found: there is no function named 'clock_counter'
+ERROR: [v++ 60-599] Kernel compilation failed to complete
+ERROR: [v++ 60-592] Failed to finish compilation
+INFO: [v++ 60-1653] Closing dispatch client.

@@ -1,0 +1,2 @@
+performing high-level synthesis for kernel: setup_aie
+Log file: /home/gsorrentino/projects/daie_v1/fpga/_x/setup_aie_hw/setup_aie/vitis_hls.log

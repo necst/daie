@@ -1,0 +1,32 @@
+{
+    "1": {
+        "name": "clock_counter_Pipeline_count_loop",
+        "file": "clock_counter.cpp",
+        "fileloc": "0",
+        "instructions": "15",
+        "total_instructions": "15",
+        "calls": "",
+        "basicblocks": "4",
+        "loads": {
+            "L": "1"
+        },
+        "stores": {
+            "L": "2"
+        },
+        "loops": {
+            "L": "1"
+        }
+    },
+    "0": {
+        "name": "clock_counter",
+        "file": "clock_counter.cpp",
+        "fileloc": "7",
+        "instructions": "24",
+        "total_instructions": "39",
+        "calls": "1",
+        "basicblocks": "1",
+        "loads": {
+            "L": "1"
+        }
+    }
+}

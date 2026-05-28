@@ -1,0 +1,2 @@
+performing high-level synthesis for kernel: clock_counter
+Log file: /home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter/vitis_hls.log

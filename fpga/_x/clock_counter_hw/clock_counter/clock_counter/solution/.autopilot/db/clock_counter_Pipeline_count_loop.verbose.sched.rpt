@@ -1,0 +1,139 @@
+
+
+================================================================
+== Vitis HLS Report for 'clock_counter_Pipeline_count_loop'
+================================================================
+* Date:           Thu May 28 21:46:20 2026
+
+* Version:        2023.1.2 (Build 3928128 on Aug  8 2023)
+* Project:        clock_counter
+* Solution:       solution (Vitis Kernel Flow Target)
+* Product family: versalaicore
+* Target device:  xcvc1902-vsvd1760-2MP-e-S
+
+
+================================================================
+== Performance Estimates
+================================================================
++ Timing: 
+    * Summary: 
+    +--------+---------+----------+------------+
+    |  Clock |  Target | Estimated| Uncertainty|
+    +--------+---------+----------+------------+
+    |ap_clk  |  3.33 ns|  1.554 ns|     0.90 ns|
+    +--------+---------+----------+------------+
+
++ Latency: 
+    * Summary: 
+    +---------+---------+----------+----------+-----+-----+---------+
+    |  Latency (cycles) |  Latency (absolute) |  Interval | Pipeline|
+    |   min   |   max   |    min   |    max   | min | max |   Type  |
+    +---------+---------+----------+----------+-----+-----+---------+
+    |        ?|        ?|         ?|         ?|    ?|    ?|       no|
+    +---------+---------+----------+----------+-----+-----+---------+
+
+    + Detail: 
+        * Instance: 
+        N/A
+
+        * Loop: 
+        +--------------+---------+---------+----------+-----------+-----------+------+----------+
+        |              |  Latency (cycles) | Iteration|  Initiation Interval  | Trip |          |
+        |   Loop Name  |   min   |   max   |  Latency |  achieved |   target  | Count| Pipelined|
+        +--------------+---------+---------+----------+-----------+-----------+------+----------+
+        |- count_loop  |        ?|        ?|         1|          1|          1|     ?|       yes|
+        +--------------+---------+---------+----------+-----------+-----------+------+----------+
+
+============================================================
++ Verbose Summary: Synthesis Manager
+============================================================
+InlineROM: 1
+ExposeGlobal: 0
+============================================================
++ Verbose Summary: CDFG Model
+============================================================
+IsTopModel: 0
+ResetActiveHigh: 1
+IsCombinational: 0
+IsDatapathOnly: 0
+HasWiredReturn: 1
+HasMFsm: 2
+HasVarLatency: 1
+IsPipeline: 0
+IsRtlPipelined: 0
+IsInstanceOverlapped: 0
+IsDontTouch: 0
+HasImplIP: 0
+IsGatedGlobalClock: 0
+
++ Individual pipeline summary: 
+  * Pipeline-0: initiation interval (II) = 1, depth = 2
+
+
+============================================================
++ Verbose Summary: Schedule
+============================================================
+* Number of FSM states : 2
+* Pipeline : 1
+  Pipeline-0 : II = 1, D = 2, States = { 1 2 }
+* Dataflow Pipeline: 0
+
+* FSM state transitions: 
+1 --> 2 
+2 --> 
+
+* FSM state operations: 
+
+State 1 <SV = 0> <Delay = 0.49>
+ST_1 : Operation 4 [1/1] (0.00ns)   --->   "%cnt = alloca i32 1"   --->   Operation 4 'alloca' 'cnt' <Predicate = true> <Delay = 0.00>
+ST_1 : Operation 5 [1/1] (0.00ns)   --->   "%specinterface_ln0 = specinterface void @_ssdm_op_SpecInterface, i8 %end_s, void @empty_3, i32 0, i32 0, void @empty_4, i32 0, i32 0, void @empty_0, void @empty_0, void @empty_0, i32 0, i32 0, i32 0, i32 0, void @empty_0, void @empty_0, i32 4294967295, i32 0"   --->   Operation 5 'specinterface' 'specinterface_ln0' <Predicate = true> <Delay = 0.00>
+ST_1 : Operation 6 [1/1] (0.49ns)   --->   "%store_ln0 = store i64 0, i64 %cnt"   --->   Operation 6 'store' 'store_ln0' <Predicate = true> <Delay = 0.49>
+ST_1 : Operation 7 [1/1] (0.00ns)   --->   "%br_ln0 = br void %while.cond"   --->   Operation 7 'br' 'br_ln0' <Predicate = true> <Delay = 0.00>
+
+State 2 <SV = 1> <Delay = 1.55>
+ST_2 : Operation 8 [1/1] (0.00ns)   --->   "%cnt_1 = load i64 %cnt" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31]   --->   Operation 8 'load' 'cnt_1' <Predicate = true> <Delay = 0.00>
+ST_2 : Operation 9 [1/1] (1.05ns)   --->   "%cnt_2 = add i64 %cnt_1, i64 1" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31]   --->   Operation 9 'add' 'cnt_2' <Predicate = true> <Delay = 1.05> <CoreInst = "Adder">   --->   Core 1 'Adder' <Latency = 0> <II = 1> <Delay = 1.05> <FuncUnit> <Opcode : 'add' 'sub'> <InPorts = 2> <OutPorts = 1>
+ST_2 : Operation 10 [1/1] (0.00ns)   --->   "%end_s_read = nbread i9 @_ssdm_op_NbRead.axis.volatile.i8P128A, i8 %end_s" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 10 'nbread' 'end_s_read' <Predicate = true> <Delay = 0.00> <CoreInst = "axis">   --->   Core 127 'axis' <Latency = 0> <II = 1> <Delay = 1.00> <Adapter> <Opcode : >
+ST_2 : Operation 11 [1/1] (0.00ns)   --->   "%p_vld = extractvalue i9 %end_s_read" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 11 'extractvalue' 'p_vld' <Predicate = true> <Delay = 0.00>
+ST_2 : Operation 12 [1/1] (0.00ns)   --->   "%br_ln29 = br i1 %p_vld, void %while.body, void %while.end.exitStub" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 12 'br' 'br_ln29' <Predicate = true> <Delay = 0.00>
+ST_2 : Operation 13 [1/1] (0.00ns)   --->   "%specpipeline_ln30 = specpipeline void @_ssdm_op_SpecPipeline, i32 1, i32 0, i32 0, i32 0, void @empty_0" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:30]   --->   Operation 13 'specpipeline' 'specpipeline_ln30' <Predicate = (!p_vld)> <Delay = 0.00>
+ST_2 : Operation 14 [1/1] (0.00ns)   --->   "%specloopname_ln29 = specloopname void @_ssdm_op_SpecLoopName, void @empty_12" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 14 'specloopname' 'specloopname_ln29' <Predicate = (!p_vld)> <Delay = 0.00>
+ST_2 : Operation 15 [1/1] (0.49ns)   --->   "%store_ln29 = store i64 %cnt_2, i64 %cnt" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 15 'store' 'store_ln29' <Predicate = (!p_vld)> <Delay = 0.49>
+ST_2 : Operation 16 [1/1] (0.00ns)   --->   "%br_ln29 = br void %while.cond" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29]   --->   Operation 16 'br' 'br_ln29' <Predicate = (!p_vld)> <Delay = 0.00>
+ST_2 : Operation 17 [1/1] (0.00ns)   --->   "%write_ln31 = write void @_ssdm_op_Write.ap_auto.i64P0A, i64 %cnt_out, i64 %cnt_1" [/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31]   --->   Operation 17 'write' 'write_ln31' <Predicate = (p_vld)> <Delay = 0.00>
+ST_2 : Operation 18 [1/1] (0.00ns)   --->   "%ret_ln0 = ret"   --->   Operation 18 'ret' 'ret_ln0' <Predicate = (p_vld)> <Delay = 0.00>
+
+
+============================================================
++ Verbose Summary: Timing violations
+============================================================
+Target clock period: 3.333ns, clock uncertainty: 0.900ns.
+
+ <State 1>: 0.499ns
+The critical path consists of the following:
+	'alloca' operation ('cnt') [3]  (0.000 ns)
+	'store' operation ('store_ln0') of constant 0 on local variable 'cnt' [5]  (0.499 ns)
+
+ <State 2>: 1.554ns
+The critical path consists of the following:
+	'load' operation ('cnt', /home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31) on local variable 'cnt' [8]  (0.000 ns)
+	'add' operation ('cnt', /home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31) [9]  (1.055 ns)
+	'store' operation ('store_ln29', /home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29) of variable 'cnt', /home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:31 on local variable 'cnt' [16]  (0.499 ns)
+
+
+============================================================
++ Verbose Summary: Binding
+============================================================
+N/A
+* FSMD analyzer results:
+  - Output states:
+ - Input state : 
+  - Chain level:
+	State 1
+	State 2
+
+
+============================================================
++ Verbose Summary: Datapath Resource usage 
+============================================================
+N/A

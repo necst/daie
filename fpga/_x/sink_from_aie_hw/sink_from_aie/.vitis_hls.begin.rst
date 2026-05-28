@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<ProcessHandle Version="1" Minor="0">
+    <Process Command="vitis_hls" Owner="gsorrentino" Host="arch-shared" Pid="339340" HostCore="48" HostMemory="131886096">
+    </Process>
+</ProcessHandle>
