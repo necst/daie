@@ -9,9 +9,11 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
+#include <cmath>
 
 static const std::string AIE_ROOT = "../../aie/";
 
@@ -34,18 +36,37 @@ static void mkdir_p(const std::string& dir) {
     (void)system(cmd.c_str());
 }
 
+static void write_float_stream_to_file(
+    hls::stream<float>& stream,
+    const std::string& path
+) {
+    std::ofstream fout(path);
+
+    if (!fout.is_open()) {
+        std::cerr << "ERROR: cannot open file for writing: " << path << std::endl;
+        throw std::exception();
+    }
+
+    while (!stream.empty()) {
+        float x = stream.read();
+        fout << x << std::endl;
+    }
+
+    fout.close();
+}
+
 int main(int argc, char* argv[]) {
     const int size = 32;
 
     std::cout << "-> E2E test with performance counter\n";
 
-    hls::stream<ap_int<sizeof(float) * 8 * 4>> setup_stream("setup_stream");
+    hls::stream<float> setup_stream("setup_stream");
     hls::stream<ap_uint<8>> start_s("start_s");
     hls::stream<ap_uint<8>> end_s("end_s");
 
-    int* input = new int[size];
+    float* input = new float[size];
     for (int i = 0; i < size; i++) {
-        input[i] = i;
+        input[i] = i / 2.0f;
     }
 
     // -------------------------------------------------------------------------
@@ -54,6 +75,7 @@ int main(int argc, char* argv[]) {
     std::cout << "-> Running setup_aie\n";
 
     setup_aie(size, input, setup_stream, start_s);
+
     uint64_t cycles[1] = {0};
 
     std::thread counter_thread([&]() {
@@ -62,10 +84,9 @@ int main(int argc, char* argv[]) {
 
     mkdir_p(AIE_ROOT + "data/");
 
-    write_stream_to_file_unpack<ap_int<sizeof(float) * 8 * 4>, float>(
+    write_float_stream_to_file(
         setup_stream,
-        AIE_ROOT + "data/in_plio_source_1.txt",
-        PLIO_32
+        AIE_ROOT + "data/in_plio_source_1.txt"
     );
 
     // -------------------------------------------------------------------------
@@ -78,12 +99,12 @@ int main(int argc, char* argv[]) {
     // -------------------------------------------------------------------------
     std::cout << "-> Reading AIE output file\n";
 
-    hls::stream<int32_t> aie_out_stream("aie_out_stream");
+    hls::stream<float> aie_out_stream("aie_out_stream");
 
     const std::string aie_out_path =
         AIE_ROOT + "x86simulator_output/data/out_plio_sink_1.txt";
 
-    read_stream_from_file_skip_tlast<int32_t>(aie_out_stream, aie_out_path);
+    read_stream_from_file_skip_tlast<float>(aie_out_stream, aie_out_path);
 
     const int n_read = (int)aie_out_stream.size();
 
@@ -101,7 +122,7 @@ int main(int argc, char* argv[]) {
     // -------------------------------------------------------------------------
     std::cout << "-> Running sink_from_aie and clock_counter\n";
 
-    int32_t* output = new int32_t[n_read];
+    float* output = new float[n_read];
 
     std::thread sink_thread([&]() {
         sink_from_aie(aie_out_stream, output, n_read, end_s);
@@ -126,9 +147,9 @@ int main(int argc, char* argv[]) {
     int mismatches = 0;
 
     for (int idx = 0; idx < n_read && idx < size; idx++) {
-        int32_t expected = static_cast<int32_t>(input[idx]);
+        float expected = input[idx];
 
-        if (output[idx] != expected) {
+        if (std::fabs(output[idx] - expected) > 1e-6f) {
             if (mismatches < 20) {
                 std::cerr << "Mismatch @ " << idx
                           << ": expected=" << expected

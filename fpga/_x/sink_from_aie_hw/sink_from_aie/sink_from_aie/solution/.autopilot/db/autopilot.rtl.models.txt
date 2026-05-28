@@ -1,7 +1,0 @@
-sink_from_aie_flow_control_loop_pipe_sequential_init
-sink_from_aie_gmem1_m_axi
-sink_from_aie_control_s_axi
-sink_from_aie_regslice_both
-sink_from_aie_regslice_both
-sink_from_aie_Pipeline_VITIS_LOOP_49_1
-sink_from_aie

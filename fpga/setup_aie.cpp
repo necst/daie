@@ -28,8 +28,8 @@ extern "C" {
 
 void setup_aie(
     int32_t size,
-    int32_t* input,
-    hls::stream<ap_int<sizeof(int32_t) * 8 * 4>>& s,
+    float* input,
+    hls::stream<float>& s,
     hls::stream<ap_uint<8>>& start_s
 ) {
 
@@ -45,27 +45,21 @@ void setup_aie(
     // and each loop uses 4 elements. So we need to convert the number of elements to loops.
     int32_t size_loop = size / 4;
 
-    ap_int<sizeof(int32_t) * 8 * 4> tmp;
-
-    // Primo token verso AI Engine: numero di loop
-    tmp.range(31, 0)    = size_loop;
-    tmp.range(63, 32)   = 0;
-    tmp.range(95, 64)   = 0;
-    tmp.range(127, 96)  = 0;
-    s.write(tmp);
+    s.write((float)size_loop); 
+    s.write((float)0); 
+    s.write((float)0);
+    s.write((float)0);
 
     // Evento di start per il performance counter.
     // Viene scritto appena prima del primo dato reale.
     start_s.write(1);
 
     for (int j = 0; j < size_loop; j++) {
-        tmp.range(31, 0)    = input[j * 4 + 0];
-        tmp.range(63, 32)   = input[j * 4 + 1];
-        tmp.range(95, 64)   = input[j * 4 + 2];
-        tmp.range(127, 96)  = input[j * 4 + 3];
-
-        s.write(tmp);
+        s.write(input[j * 4 + 0]);
+        s.write(input[j * 4 + 1]);
+        s.write(input[j * 4 + 2]);
+        s.write(input[j * 4 + 3]);
     }
-}
+    }
 
 }

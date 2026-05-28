@@ -1,4 +1,0 @@
-<VitisHLS:BurstInfo>
-    <burst group="BURST_VERBOSE_MISSED" fe_name="CouldNotAnalyzeBoundsPatternMissed" src_info="/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29:5" msg_id="214-252" msg_severity="INFO" msg_body="Could not analyze the loop bounds" resolution="214-252" LoopLoc="/home/gsorrentino/projects/daie_v1/fpga/clock_counter.cpp:29:5" LoopName="count_loop" ParentFunc="clock_counter"/>
-</VitisHLS:BurstInfo>
-

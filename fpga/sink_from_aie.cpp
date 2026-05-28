@@ -30,8 +30,8 @@ SOFTWARE.
 extern "C" {
 
 void sink_from_aie(
-    hls::stream<int32_t>& input_stream,
-    int32_t* output,
+    hls::stream<float>& input_stream,
+    float* output,
     int size,
     hls::stream<ap_uint<8>>& end_s
 )
@@ -48,7 +48,7 @@ void sink_from_aie(
     for (int i = 0; i < size; i++)
     {
 #pragma HLS PIPELINE II=1
-        int32_t x = input_stream.read();
+        float x = input_stream.read();
         output[i] = x;
     }
 

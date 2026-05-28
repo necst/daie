@@ -8,12 +8,12 @@
 #include <adf.h>
 
 // user compute prototype
-void compute_function(aie::vector<int32_t,4>& vec_input2, aie::vector<int32_t,4>& result_output2);
+void compute_function(aie::vector<float,4>& vec_input2, aie::vector<float,4>& result_output2);
 
 // kernel prototype (stream mode)
 void my_top_function(
-                   input_stream<int32_t>* restrict input2,
-                   output_stream<int32_t>* restrict output2
+                   input_stream<float>* restrict input2,
+                   output_stream<float>* restrict output2
 );
 
 #endif // MY_KERNEL_1_H

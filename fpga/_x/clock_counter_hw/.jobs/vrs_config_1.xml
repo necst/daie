@@ -1,5 +1,0 @@
-<?xml version="1.0"?>
-<Runs Version="1" Minor="0">
-	<Run Id="clock_counter" LaunchDir="/home/gsorrentino/projects/daie_v1/fpga/_x/clock_counter_hw/clock_counter" FlowId="Build_IP" FromStepId="vitis_hls" ToStepId="vitis_hls"/>
-</Runs>
-

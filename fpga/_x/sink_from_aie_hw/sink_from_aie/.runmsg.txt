@@ -1,2 +1,0 @@
-performing high-level synthesis for kernel: sink_from_aie
-Log file: /home/gsorrentino/projects/daie_v1/fpga/_x/sink_from_aie_hw/sink_from_aie/vitis_hls.log
