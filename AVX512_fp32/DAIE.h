@@ -3,6 +3,8 @@
 
 #include <immintrin.h>
 
+#define DAIE_VECTOR_SIZE 16u
+
 #define LOG2_E 1.4426950408889634f
 #define LOG2_10 3.321928094887362f
 
