@@ -1,5 +1,4 @@
 #include <errno.h>
-#include <immintrin.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdint.h>
@@ -12,13 +11,12 @@
 
 #if defined(DAIE_ENABLE_SLEEF)
 #include <sleef.h>
-#else
-#error "test_math3_avx512.c requires SLEEF. Rebuild with DAIE_ENABLE_SLEEF and the proper SLEEF include/lib flags."
 #endif
 
-#define VECTOR_SIZE 16u
+#define VECTOR_SIZE DAIE_VECTOR_SIZE
 #define DEFAULT_PROGRESS_INTERVAL (1u << 26)
 #define MAX_DAIE_VARIANTS 2
+#define FUNC_COUNT 3
 
 typedef __m512 (*vec_impl_t)(__m512);
 
@@ -71,6 +69,14 @@ typedef struct {
     uint32_t worst_bf16_daie_bits;
     uint32_t worst_bf16_sleef_bits;
 } stats_t;
+
+typedef struct {
+    const char *name;
+    uint64_t vectors;
+    uint64_t elements;
+    double elapsed_s;
+    uint32_t checksum;
+} throughput_t;
 
 static inline float bits_to_float(uint32_t bits) {
     float value;
@@ -145,14 +151,48 @@ static inline const char *class_name(value_class_t cls) {
 static __m512 daie_inv_safe(__m512 x) { return inv_avx512(x); }
 static __m512 daie_inv_unsafe(__m512 x) { return inv_avx512_unsafe(x); }
 static __m512 sleef_inv(__m512 x) {
+#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
     return _mm512_div_ps(_mm512_set1_ps(1.0f), x);
+#else
+    float in[VECTOR_SIZE];
+    float out[VECTOR_SIZE];
+    _mm512_storeu_ps(in, x);
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) {
+        out[i] = 1.0f / in[i];
+    }
+    return _mm512_loadu_ps(out);
+#endif
 }
 static __m512 daie_exp2_safe(__m512 x) { return exp2_avx512(x); }
 static __m512 daie_exp2_unsafe(__m512 x) { return exp2_avx512_unsafe(x); }
-static __m512 sleef_exp2(__m512 x) { return Sleef_exp2f16_u35avx512f(x); }
+static __m512 sleef_exp2(__m512 x) {
+#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
+    return Sleef_exp2f16_u35avx512f(x);
+#else
+    float in[VECTOR_SIZE];
+    float out[VECTOR_SIZE];
+    _mm512_storeu_ps(in, x);
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) {
+        out[i] = exp2f(in[i]);
+    }
+    return _mm512_loadu_ps(out);
+#endif
+}
 static __m512 daie_log2_safe(__m512 x) { return log2_avx512(x); }
 static __m512 daie_log2_unsafe(__m512 x) { return log2_avx512_unsafe(x); }
-static __m512 sleef_log2(__m512 x) { return Sleef_log2f16_u35avx512f(x); }
+static __m512 sleef_log2(__m512 x) {
+#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
+    return Sleef_log2f16_u35avx512f(x);
+#else
+    float in[VECTOR_SIZE];
+    float out[VECTOR_SIZE];
+    _mm512_storeu_ps(in, x);
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) {
+        out[i] = log2f(in[i]);
+    }
+    return _mm512_loadu_ps(out);
+#endif
+}
 
 static const char *function_name(function_id_t id) {
     switch (id) {
@@ -196,9 +236,15 @@ static const char *daie_name(function_id_t id, impl_variant_t variant) {
 
 static const char *baseline_name(function_id_t id) {
     switch (id) {
-    case FUNC_INV: return "_mm512_div_ps(1.0f, x) [SLEEF has no AVX512 reciprocal/divide entry point here]";
+#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
+    case FUNC_INV: return "_mm512_div_ps(1.0f, x)";
     case FUNC_EXP2: return "Sleef_exp2f16_u35avx512f";
     case FUNC_LOG2: return "Sleef_log2f16_u35avx512f";
+#else
+    case FUNC_INV: return "scalar 1.0f / x";
+    case FUNC_EXP2: return "scalar exp2f";
+    case FUNC_LOG2: return "scalar log2f";
+#endif
     }
     return "unknown";
 }
@@ -269,14 +315,39 @@ static uint32_t parse_u32_arg(const char *text) {
     return (uint32_t)parsed;
 }
 
+static uint64_t parse_end_arg(const char *text) {
+    errno = 0;
+    char *end = NULL;
+    unsigned long long parsed = strtoull(text, &end, 0);
+    if (errno != 0 || end == text || *end != '\0' || parsed > 0x100000000ull) {
+        fprintf(stderr, "Invalid end value: '%s'\n", text);
+        exit(2);
+    }
+    return (uint64_t)parsed;
+}
+
+static double elapsed_seconds(const struct timespec *start_time,
+                              const struct timespec *end_time) {
+    return (double)(end_time->tv_sec - start_time->tv_sec) +
+           (double)(end_time->tv_nsec - start_time->tv_nsec) / 1e9;
+}
+
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s <inv|exp2|log2> [safe|unsafe|both] [start_bits] [end_bits_exclusive] [progress_interval]\n"
-            "Default variant is both.\n"
+            "Usage: %s <inv|exp2|log2|all> [safe|unsafe|both] [options]\n"
+            "\n"
+            "Options:\n"
+            "  --range START END     Test half-open bit-pattern range [START, END).\n"
+            "                        END may be 0x100000000 for all FP32 values.\n"
+            "  --progress N          Print progress every N scalar values. Use 0 for default.\n"
+            "\n"
+            "Defaults: variant=both, range=[0x00000000, 0x100000000).\n"
+            "Legacy positional range is still accepted: START END [PROGRESS].\n"
+            "\n"
             "Examples:\n"
             "  %s inv\n"
             "  %s inv unsafe\n"
-            "  %s log2 both 0x00000000 0xffffffff\n"
+            "  %s all both --range 0x3f800000 0x3f801000 --progress 1000000\n"
             "  %s exp2 safe 0x3f800000 0x40000000 1000000\n",
             argv0, argv0, argv0, argv0, argv0);
 }
@@ -389,13 +460,7 @@ static void print_comparison_header(function_id_t func,
                                     int variant_count,
                                     uint32_t start_bits,
                                     uint64_t end_bits,
-                                    const stats_t *stats,
-                                    const struct timespec *start_time) {
-    struct timespec end_time;
-    clock_gettime(CLOCK_MONOTONIC, &end_time);
-    double elapsed_s = (double)(end_time.tv_sec - start_time->tv_sec) +
-                       (double)(end_time.tv_nsec - start_time->tv_nsec) / 1e9;
-
+                                    uint64_t total) {
     printf("Function: %s\n", function_name(func));
     if (end_bits == 0x100000000ull) {
         printf("Range: [0x%08" PRIx32 ", 0x100000000)\n", start_bits);
@@ -407,39 +472,67 @@ static void print_comparison_header(function_id_t func,
                i + 1, daie_name(func, variants[i]), variant_name(variants[i]));
     }
     printf("Base:   %s\n", baseline_name(func));
-    printf("Total values: %" PRIu64 "\n", stats->total);
-    printf("Elapsed: %.3f s\n", elapsed_s);
-    printf("Rate: %.0f values/s\n", elapsed_s > 0.0 ? (double)stats->total / elapsed_s : 0.0);
+    printf("Total values: %" PRIu64 "\n", total);
+    printf("Vector lanes:  %u\n", (unsigned)VECTOR_SIZE);
+    printf("\n");
+}
+
+static void print_throughput_summary(const throughput_t *throughputs, int count) {
+    printf("=== Throughput ===\n");
+    printf("%-28s %12s %16s %16s %12s\n",
+           "implementation", "seconds", "vectors/s", "elements/s", "checksum");
+    for (int i = 0; i < count; ++i) {
+        double vectors_per_s = throughputs[i].elapsed_s > 0.0
+                                   ? (double)throughputs[i].vectors / throughputs[i].elapsed_s
+                                   : 0.0;
+        double elements_per_s = throughputs[i].elapsed_s > 0.0
+                                    ? (double)throughputs[i].elements / throughputs[i].elapsed_s
+                                    : 0.0;
+        printf("%-28s %12.6f %16.3f %16.3f   0x%08" PRIx32 "\n",
+               throughputs[i].name,
+               throughputs[i].elapsed_s,
+               vectors_per_s,
+               elements_per_s,
+               throughputs[i].checksum);
+    }
     printf("\n");
 }
 
 static void print_stats_summary(const char *label, const stats_t *stats) {
     printf("=== Accuracy: %s vs base ===\n", label);
-    printf("Exact bit matches:          %" PRIu64 "\n", stats->exact_bit_matches);
-    printf("Exact value matches:        %" PRIu64 "\n", stats->exact_value_matches);
-    printf("Class matches:              %" PRIu64 "\n", stats->class_matches);
-    printf("Class mismatches:           %" PRIu64 "\n", stats->class_mismatches);
-    printf("NaN pairs:                  %" PRIu64 "\n", stats->nan_pairs);
-    printf("NaN payload mismatches:     %" PRIu64 "\n", stats->nan_payload_mismatches);
-    printf("Zero sign matches:          %" PRIu64 "\n", stats->zero_sign_matches);
-    printf("Zero sign mismatches:       %" PRIu64 "\n", stats->zero_sign_mismatches);
-    printf("Inf sign matches:           %" PRIu64 "\n", stats->inf_sign_matches);
-    printf("Inf sign mismatches:        %" PRIu64 "\n", stats->inf_sign_mismatches);
-    printf("Finite pairs:               %" PRIu64 "\n", stats->finite_pairs);
-    printf("Finite sign mismatches:     %" PRIu64 "\n", stats->finite_sign_mismatches);
-    printf("Finite unequal values:      %" PRIu64 "\n", stats->finite_nonzero_mismatches);
-    printf("Finite equal / bits differ: %" PRIu64 "\n", stats->finite_equal_but_bits_differ);
-    printf("\n");
+    double avg_ulp_mismatch = stats->finite_nonzero_mismatches > 0
+                                  ? (double)stats->ulp_sum / (double)stats->finite_nonzero_mismatches
+                                  : 0.0;
+    double mean_ulp_finite = stats->finite_pairs > 0
+                                 ? (double)stats->ulp_sum / (double)stats->finite_pairs
+                                 : 0.0;
+    double avg_bf16_ulp_mismatch = stats->finite_nonzero_mismatches > 0
+                                       ? (double)stats->bf16_ulp_sum /
+                                             (double)stats->finite_nonzero_mismatches
+                                       : 0.0;
+    double mean_bf16_ulp_finite = stats->finite_pairs > 0
+                                      ? (double)stats->bf16_ulp_sum /
+                                            (double)stats->finite_pairs
+                                      : 0.0;
+
+    printf("%-28s %" PRIu64 "\n", "Exact bit matches:", stats->exact_bit_matches);
+    printf("%-28s %" PRIu64 "\n", "Exact value matches:", stats->exact_value_matches);
+    printf("%-28s %" PRIu64 "\n", "Class mismatches:", stats->class_mismatches);
+    printf("%-28s %" PRIu64 "\n", "Finite pairs:", stats->finite_pairs);
+    printf("%-28s %" PRIu64 "\n", "Finite unequal values:", stats->finite_nonzero_mismatches);
+    printf("%-28s %.6f\n", "Average ULP mismatch:", avg_ulp_mismatch);
+    printf("%-28s %.6f\n", "Mean ULP finite:", mean_ulp_finite);
+    printf("%-28s %" PRIu32 "\n", "Max ULP:", stats->max_ulp);
+    printf("%-28s %.6f\n", "Average bf16 ULP mismatch:", avg_bf16_ulp_mismatch);
+    printf("%-28s %.6f\n", "Mean bf16 ULP finite:", mean_bf16_ulp_finite);
+    printf("%-28s %" PRIu32 "\n", "Max bf16 ULP:", stats->max_bf16_ulp);
+    printf("%-28s %" PRIu64 "\n", "NaN payload mismatches:", stats->nan_payload_mismatches);
+    printf("%-28s %" PRIu64 "\n", "Zero sign mismatches:", stats->zero_sign_mismatches);
+    printf("%-28s %" PRIu64 "\n", "Inf sign mismatches:", stats->inf_sign_mismatches);
+    printf("%-28s %" PRIu64 "\n", "Finite sign mismatches:", stats->finite_sign_mismatches);
 
     if (stats->finite_nonzero_mismatches > 0) {
-        printf("Average ULP diff:           %.6f\n",
-               (double)stats->ulp_sum / (double)stats->finite_nonzero_mismatches);
-        printf("Max ULP diff:               %" PRIu32 "\n", stats->max_ulp);
-        printf("Average bfloat16 ULP diff:  %.6f\n",
-               (double)stats->bf16_ulp_sum / (double)stats->finite_nonzero_mismatches);
-        printf("Max bfloat16 ULP diff:      %" PRIu32 "\n", stats->max_bf16_ulp);
         printf("\n");
-
         printf("Worst ULP case:\n");
         printf("  input = 0x%08" PRIx32 " (% .9e)\n",
                stats->worst_input_bits, bits_to_float(stats->worst_input_bits));
@@ -466,6 +559,47 @@ static void print_stats_summary(const char *label, const stats_t *stats) {
                class_name(classify_float(bits_to_float(stats->worst_bf16_sleef_bits))));
     }
     printf("\n");
+}
+
+static throughput_t benchmark_impl(const char *name,
+                                   vec_impl_t impl,
+                                   uint32_t start_bits,
+                                   uint64_t effective_end) {
+    throughput_t result;
+    memset(&result, 0, sizeof(result));
+    result.name = name;
+
+    uint64_t cursor = start_bits;
+    struct timespec start_time;
+    struct timespec end_time;
+    clock_gettime(CLOCK_MONOTONIC, &start_time);
+
+    while (cursor < effective_end) {
+        float input[VECTOR_SIZE];
+        unsigned lane_count = 0;
+
+        for (; lane_count < VECTOR_SIZE && cursor < effective_end; ++lane_count, ++cursor) {
+            input[lane_count] = bits_to_float((uint32_t)cursor);
+        }
+        for (unsigned lane = lane_count; lane < VECTOR_SIZE; ++lane) {
+            input[lane] = bits_to_float(0u);
+        }
+
+        __m512 vx = _mm512_loadu_ps(input);
+        __m512 vy = impl(vx);
+        float out[VECTOR_SIZE];
+        _mm512_storeu_ps(out, vy);
+        for (unsigned lane = 0; lane < lane_count; ++lane) {
+            uint32_t bits = float_to_bits(out[lane]);
+            result.checksum ^= bits + 0x9e3779b9u + (result.checksum << 6) + (result.checksum >> 2);
+        }
+        result.vectors++;
+        result.elements += lane_count;
+    }
+
+    clock_gettime(CLOCK_MONOTONIC, &end_time);
+    result.elapsed_s = elapsed_seconds(&start_time, &end_time);
+    return result;
 }
 
 static int run_comparison(function_id_t func,
@@ -495,6 +629,15 @@ static int run_comparison(function_id_t func,
 
     stats_t stats[MAX_DAIE_VARIANTS];
     memset(stats, 0, sizeof(stats));
+
+    throughput_t throughputs[MAX_DAIE_VARIANTS + 1];
+    int throughput_count = 0;
+    throughputs[throughput_count++] = benchmark_impl(baseline_name(func), sleef,
+                                                     start_bits, effective_end);
+    for (int i = 0; i < variant_count; ++i) {
+        throughputs[throughput_count++] = benchmark_impl(daie_name(func, variants[i]), daie[i],
+                                                         start_bits, effective_end);
+    }
 
     struct timespec start_time;
     clock_gettime(CLOCK_MONOTONIC, &start_time);
@@ -541,7 +684,8 @@ static int run_comparison(function_id_t func,
     }
 
     print_comparison_header(func, variants, variant_count, start_bits, effective_end,
-                            &stats[0], &start_time);
+                            stats[0].total);
+    print_throughput_summary(throughputs, throughput_count);
     for (int i = 0; i < variant_count; ++i) {
         print_stats_summary(daie_name(func, variants[i]), &stats[i]);
     }
@@ -549,49 +693,72 @@ static int run_comparison(function_id_t func,
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2 || argc > 6) {
+    if (argc < 2) {
         print_usage(argv[0]);
         return 2;
     }
 
-    function_id_t func = parse_function(argv[1]);
+    int run_all = strcmp(argv[1], "all") == 0;
+    function_id_t func = run_all ? FUNC_INV : parse_function(argv[1]);
     impl_variant_t requested_variant = VARIANT_BOTH;
     uint32_t start_bits = 0u;
-    uint32_t end_bits = 0u;
+    uint64_t effective_end = 0x100000000ull;
     uint32_t progress_interval = DEFAULT_PROGRESS_INTERVAL;
-    int has_explicit_end = 0;
     int argi = 2;
 
     if (argc > argi && parse_variant(argv[argi], &requested_variant)) {
         argi++;
     }
 
-    int numeric_argc = argc - argi;
-    if (numeric_argc > 3) {
-        print_usage(argv[0]);
-        return 2;
-    }
-    if (numeric_argc >= 1) {
-        start_bits = parse_u32_arg(argv[argi]);
-    }
-    if (numeric_argc >= 2) {
-        end_bits = parse_u32_arg(argv[argi + 1]);
-        has_explicit_end = 1;
-    }
-    if (numeric_argc >= 3) {
-        progress_interval = parse_u32_arg(argv[argi + 2]);
+    int positional_count = 0;
+    while (argi < argc) {
+        if (strcmp(argv[argi], "--range") == 0) {
+            if (argi + 2 >= argc) {
+                fprintf(stderr, "--range requires START and END.\n");
+                return 2;
+            }
+            start_bits = parse_u32_arg(argv[argi + 1]);
+            effective_end = parse_end_arg(argv[argi + 2]);
+            argi += 3;
+            continue;
+        }
+        if (strcmp(argv[argi], "--progress") == 0) {
+            if (argi + 1 >= argc) {
+                fprintf(stderr, "--progress requires N.\n");
+                return 2;
+            }
+            progress_interval = parse_u32_arg(argv[argi + 1]);
+            argi += 2;
+            continue;
+        }
+        if (strncmp(argv[argi], "--", 2) == 0) {
+            fprintf(stderr, "Unknown option '%s'.\n", argv[argi]);
+            print_usage(argv[0]);
+            return 2;
+        }
+
+        if (positional_count == 0) {
+            start_bits = parse_u32_arg(argv[argi]);
+        } else if (positional_count == 1) {
+            effective_end = parse_end_arg(argv[argi]);
+        } else if (positional_count == 2) {
+            progress_interval = parse_u32_arg(argv[argi]);
+        } else {
+            print_usage(argv[0]);
+            return 2;
+        }
+        positional_count++;
+        argi++;
     }
 
     if (progress_interval == 0u) {
         progress_interval = DEFAULT_PROGRESS_INTERVAL;
     }
 
-    const uint64_t effective_end = has_explicit_end ? (uint64_t)end_bits : 0x100000000ull;
     if ((uint64_t)start_bits >= effective_end) {
         fprintf(stderr,
-                "Empty or invalid range: start=0x%08" PRIx32 ", end=%s\n",
-                start_bits,
-                has_explicit_end ? argv[argi + 1] : "0x100000000");
+                "Empty or invalid range: start=0x%08" PRIx32 ", end=0x%08" PRIx64 "\n",
+                start_bits, effective_end);
         return 2;
     }
 
@@ -611,6 +778,21 @@ int main(int argc, char **argv) {
         }
     }
 
-    return run_comparison(func, variants, variant_count, start_bits, effective_end,
-                          progress_interval);
+    int status = 0;
+    if (run_all) {
+        for (int i = 0; i < FUNC_COUNT; ++i) {
+            if (i > 0) {
+                printf("\n");
+            }
+            int rc = run_comparison((function_id_t)i, variants, variant_count,
+                                    start_bits, effective_end, progress_interval);
+            if (rc != 0) {
+                status = rc;
+            }
+        }
+    } else {
+        status = run_comparison(func, variants, variant_count, start_bits, effective_end,
+                                progress_interval);
+    }
+    return status;
 }

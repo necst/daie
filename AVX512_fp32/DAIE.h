@@ -33,15 +33,4 @@ __m512 softplus_avx512_unsafe(__m512 x);
 __m512 elu_avx512_unsafe(__m512 x);
 __m512 selu_avx512_unsafe(__m512 x);
 
-/* Backward-compatible AVX prototypes kept for existing call sites. */
-__m512 vector_inv_avx512(__m512 x);
-__m512 vector_div_avx512(__m512 a, __m512 b);
-__m512 vector_log2_avx512(__m512 x);
-__m512 vector_ln_avx512(__m512 x);
-__m512 vector_log10_avx512(__m512 x);
-__m512 vector_exp2_avx512(__m512 x);
-__m512 vector_exp_avx512(__m512 x);
-__m512 vector_exp10_avx512(__m512 x);
-__m512 vector_pow_avx512(__m512 base, __m512 exp);
-
 #endif

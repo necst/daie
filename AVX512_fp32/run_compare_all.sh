@@ -31,6 +31,7 @@ fi
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/bin"
 mkdir -p "${BUILD_DIR}"
 
@@ -76,7 +77,7 @@ Usage: $0 [inv|exp2|log2] [safe|unsafe|both] [start_bits] [end_bits_exclusive] [
        $0 --build-only
 
 Default:
-  Build test_math3_avx512 and run small smoke ranges for inv, log2, and exp2.
+  Build accuracy_test and run small smoke ranges for inv, log2, and exp2.
 
 Examples:
   $0
@@ -88,7 +89,7 @@ EOF
 RUN_SMOKE=1
 RUN_SINGLE=0
 BUILD_ONLY=0
-MATH3_ARGS=()
+ACCURACY_ARGS=()
 
 if [[ $# -gt 0 ]]; then
     case "$1" in
@@ -109,24 +110,25 @@ if [[ $# -gt 0 ]]; then
             RUN_SMOKE=0
             RUN_SINGLE=1
             shift
-            MATH3_ARGS=("$@")
+            ACCURACY_ARGS=("$@")
             ;;
         *)
             RUN_SMOKE=0
             RUN_SINGLE=1
-            MATH3_ARGS=("$@")
+            ACCURACY_ARGS=("$@")
             ;;
     esac
 fi
 
-OUT_BIN="${BUILD_DIR}/test_math3_avx512"
+OUT_BIN="${BUILD_DIR}/accuracy_test"
 
 echo "SLEEF enabled via prefix=${SLEEF_PREFIX}"
 echo "LD_LIBRARY_PATH updated with ${SLEEF_PREFIX}/lib"
 echo ""
-echo "=== Building math3 AVX-512 harness ==="
+echo "=== Building accuracy AVX-512 harness ==="
 gcc "${CFLAGS[@]}" \
-    "${SCRIPT_DIR}/test_math3_avx512.c" \
+    -I"${SCRIPT_DIR}" \
+    "${ROOT_DIR}/accuracy_test.c" \
     "${SCRIPT_DIR}/DAIE.c" \
     "${SLEEF_CFLAGS[@]}" \
     -o "${OUT_BIN}" \
@@ -140,24 +142,24 @@ if [[ "${BUILD_ONLY}" -eq 1 ]]; then
 fi
 
 if [[ "${RUN_SINGLE}" -eq 1 ]]; then
-    if [[ ${#MATH3_ARGS[@]} -eq 0 ]]; then
-        echo "Missing math3 arguments." >&2
+    if [[ ${#ACCURACY_ARGS[@]} -eq 0 ]]; then
+        echo "Missing accuracy-test arguments." >&2
         print_usage >&2
         exit 2
     fi
-    log_name="${BUILD_DIR}/test_math3_${MATH3_ARGS[0]}.out"
+    log_name="${BUILD_DIR}/accuracy_test_${ACCURACY_ARGS[0]}.out"
     echo ""
-    echo "=== Running math3: ${MATH3_ARGS[*]} ==="
-    "${OUT_BIN}" "${MATH3_ARGS[@]}" | tee "${log_name}"
+    echo "=== Running accuracy test: ${ACCURACY_ARGS[*]} ==="
+    "${OUT_BIN}" "${ACCURACY_ARGS[@]}" | tee "${log_name}"
 fi
 
 if [[ "${RUN_SMOKE}" -eq 1 ]]; then
     echo ""
-    echo "=== Running math3 smoke ranges ==="
-    "${OUT_BIN}" inv both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_inv_smoke.out"
-    "${OUT_BIN}" log2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_log2_smoke.out"
-    "${OUT_BIN}" exp2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/test_math3_exp2_smoke.out"
+    echo "=== Running accuracy smoke ranges ==="
+    "${OUT_BIN}" inv both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_inv_smoke.out"
+    "${OUT_BIN}" log2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_log2_smoke.out"
+    "${OUT_BIN}" exp2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_exp2_smoke.out"
 fi
 
 echo ""
-echo "Completed requested AVX-512 fp32 comparisons."
+echo "Completed requested AVX-512 fp32 accuracy comparisons."
