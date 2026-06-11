@@ -1,0 +1,65 @@
+Operation: vectorized Shannon entropy
+Histogram length: 1048576
+Trials: 1000
+Max bin count: 4096
+Seed: 0x345f2081
+Variant: both
+Vector lanes: 16
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+entropy[Sleef_log2f16_u35avx512f]            3.042597          328.667    344631940.255   1.972117e+04
+entropy[Sleef_log2f16_u10avx512f]            3.677699          271.909    285117416.912   1.972117e+04
+entropy[DAIE log2_avx512]                    3.243627          308.297    323272637.145   1.972117e+04
+entropy[DAIE log2_avx512_unsafe]             3.088697          323.761    339488149.707   1.972117e+04
+
+=== Accuracy: entropy[DAIE log2_avx512] vs entropy[Sleef_log2f16_u35avx512f] ===
+Trials:                        1000
+Exact bit matches:             992
+Finite pairs:                  1000
+Mean abs err:                  1.525879e-08
+Max abs err:                   1.907349e-06
+Mean rel err:                  7.737216e-10
+Max rel err:                   9.671876e-08
+Mean ULP:                      0.008000
+Max ULP:                       1
+Worst case (seed=0xcc4d24bf):
+  daie      =  1.972126389e+01
+  reference =  1.972126579e+01
+
+=== Accuracy: entropy[DAIE log2_avx512] vs entropy[Sleef_log2f16_u10avx512f] ===
+Trials:                        1000
+Exact bit matches:             1000
+Finite pairs:                  1000
+Mean abs err:                  0.000000e+00
+Max abs err:                   0.000000e+00
+Mean rel err:                  0.000000e+00
+Max rel err:                   0.000000e+00
+Mean ULP:                      0.000000
+Max ULP:                       0
+
+=== Accuracy: entropy[DAIE log2_avx512_unsafe] vs entropy[Sleef_log2f16_u35avx512f] ===
+Trials:                        1000
+Exact bit matches:             992
+Finite pairs:                  1000
+Mean abs err:                  1.525879e-08
+Max abs err:                   1.907349e-06
+Mean rel err:                  7.737216e-10
+Max rel err:                   9.671876e-08
+Mean ULP:                      0.008000
+Max ULP:                       1
+Worst case (seed=0xcc4d24bf):
+  daie      =  1.972126389e+01
+  reference =  1.972126579e+01
+
+=== Accuracy: entropy[DAIE log2_avx512_unsafe] vs entropy[Sleef_log2f16_u10avx512f] ===
+Trials:                        1000
+Exact bit matches:             1000
+Finite pairs:                  1000
+Mean abs err:                  0.000000e+00
+Max abs err:                   0.000000e+00
+Mean rel err:                  0.000000e+00
+Max rel err:                   0.000000e+00
+Mean ULP:                      0.000000
+Max ULP:                       0
+
