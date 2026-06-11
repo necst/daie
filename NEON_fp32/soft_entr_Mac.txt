@@ -1,0 +1,101 @@
+=== Building softmax_test_arm (arm) ===
+Built /Users/giacomobrunetta/Projects/DAIE/bin/softmax_test_arm
+
+=== Building entropy_test_arm (arm) ===
+Built /Users/giacomobrunetta/Projects/DAIE/bin/entropy_test_arm
+
+=== Running softmax (arm, exp variant=both): variant=both size=1048576 ===
+Operation: vectorized stable softmax
+Vector length: 1048576
+Trials: 200
+Input range: [-8.000,  8.000]
+Seed: 0x0544fe91
+Variant: both
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+softmax[Sleef_expf4_u10advsimd]              0.514411          388.794    407680240.119   2.000000e+02
+softmax[DAIE exp_avx512]                     0.622693          321.186    336787469.909   2.000000e+02
+softmax[DAIE exp_avx512_unsafe]              0.369367          541.467    567769183.495   2.000000e+02
+
+=== Accuracy: softmax[DAIE exp_avx512] vs softmax[Sleef_expf4_u10advsimd] ===
+Element pairs:                 209715200
+Exact bit matches:             43939737
+Exact value matches:           43939737
+Finite pairs:                  209715200
+Mean abs err:                  3.365652e-14
+Max abs err:                   2.728484e-12
+Mean rel err:                  1.943113e-07
+Max rel err:                   1.067685e-06
+Mean ULP:                      2.355645
+Max ULP:                       16
+Max |sum(daie)-sum(sleef)|:    1.070463e-07
+Worst element (trial seed=0x0544fe91, idx=682557):
+  input = -5.861685753e+00
+  daie  =  1.451304181e-11
+  sleef =  1.451302793e-11
+
+=== Accuracy: softmax[DAIE exp_avx512_unsafe] vs softmax[Sleef_expf4_u10advsimd] ===
+Element pairs:                 209715200
+Exact bit matches:             43939737
+Exact value matches:           43939737
+Finite pairs:                  209715200
+Mean abs err:                  3.365652e-14
+Max abs err:                   2.728484e-12
+Mean rel err:                  1.943113e-07
+Max rel err:                   1.067685e-06
+Mean ULP:                      2.355645
+Max ULP:                       16
+Max |sum(daie)-sum(sleef)|:    1.070463e-07
+Worst element (trial seed=0x0544fe91, idx=682557):
+  input = -5.861685753e+00
+  daie  =  1.451304181e-11
+  sleef =  1.451302793e-11
+
+
+=== Running entropy (arm, log2 variant=both): variant=both size=1048576 ===
+Operation: vectorized Shannon entropy
+Histogram length: 1048576
+Trials: 1000
+Max bin count: 4096
+Seed: 0x06c3803d
+Variant: both
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+entropy[Sleef_log2f4_u35advsimd]             1.690796          591.437    620167069.238   1.972117e+04
+entropy[DAIE log2_avx512]                    1.725408          579.573    607726404.421   1.972117e+04
+entropy[DAIE log2_avx512_unsafe]             0.921915         1084.699   1137389021.764   1.972117e+04
+
+=== Accuracy: entropy[DAIE log2_avx512] vs entropy[Sleef_log2f4_u35advsimd] ===
+Trials:                        1000
+Exact bit matches:             992
+Finite pairs:                  1000
+Mean abs err:                  1.525879e-08
+Max abs err:                   1.907349e-06
+Mean rel err:                  7.737182e-10
+Max rel err:                   9.671684e-08
+Mean ULP:                      0.008000
+Max ULP:                       1
+Worst case (seed=0xc22108f4):
+  daie  =  1.972095871e+01
+  sleef =  1.972095680e+01
+
+=== Accuracy: entropy[DAIE log2_avx512_unsafe] vs entropy[Sleef_log2f4_u35advsimd] ===
+Trials:                        1000
+Exact bit matches:             992
+Finite pairs:                  1000
+Mean abs err:                  1.525879e-08
+Max abs err:                   1.907349e-06
+Mean rel err:                  7.737182e-10
+Max rel err:                   9.671684e-08
+Mean ULP:                      0.008000
+Max ULP:                       1
+Worst case (seed=0xc22108f4):
+  daie  =  1.972095871e+01
+  sleef =  1.972095680e+01
+
+
+Completed both test(s) on arm at vector_size=1048576.

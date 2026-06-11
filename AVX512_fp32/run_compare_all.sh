@@ -121,6 +121,8 @@ if [[ $# -gt 0 ]]; then
 fi
 
 OUT_BIN="${BUILD_DIR}/accuracy_test"
+ENTROPY_BIN="${BUILD_DIR}/entropy_test"
+SOFTMAX_BIN="${BUILD_DIR}/softmax_test"
 
 echo "SLEEF enabled via prefix=${SLEEF_PREFIX}"
 echo "LD_LIBRARY_PATH updated with ${SLEEF_PREFIX}/lib"
@@ -136,6 +138,30 @@ gcc "${CFLAGS[@]}" \
     -lm
 
 echo "Built ${OUT_BIN}"
+
+echo ""
+echo "=== Building entropy AVX-512 harness ==="
+gcc "${CFLAGS[@]}" \
+    -I"${SCRIPT_DIR}" \
+    "${ROOT_DIR}/entropy_test.c" \
+    "${SCRIPT_DIR}/DAIE.c" \
+    "${SLEEF_CFLAGS[@]}" \
+    -o "${ENTROPY_BIN}" \
+    "${SLEEF_LDFLAGS[@]}" \
+    -lm
+echo "Built ${ENTROPY_BIN}"
+
+echo ""
+echo "=== Building softmax AVX-512 harness ==="
+gcc "${CFLAGS[@]}" \
+    -I"${SCRIPT_DIR}" \
+    "${ROOT_DIR}/softmax_test.c" \
+    "${SCRIPT_DIR}/DAIE.c" \
+    "${SLEEF_CFLAGS[@]}" \
+    -o "${SOFTMAX_BIN}" \
+    "${SLEEF_LDFLAGS[@]}" \
+    -lm
+echo "Built ${SOFTMAX_BIN}"
 
 if [[ "${BUILD_ONLY}" -eq 1 ]]; then
     exit 0
@@ -159,6 +185,14 @@ if [[ "${RUN_SMOKE}" -eq 1 ]]; then
     "${OUT_BIN}" inv both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_inv_smoke.out"
     "${OUT_BIN}" log2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_log2_smoke.out"
     "${OUT_BIN}" exp2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_exp2_smoke.out"
+
+    echo ""
+    echo "=== Running entropy smoke ==="
+    "${ENTROPY_BIN}" both --size 1024 --trials 200 --seed 0xC0FFEE | tee "${BUILD_DIR}/entropy_test_smoke.out"
+
+    echo ""
+    echo "=== Running softmax smoke ==="
+    "${SOFTMAX_BIN}" both --size 1024 --trials 100 --seed 0xC0FFEE | tee "${BUILD_DIR}/softmax_test_smoke.out"
 fi
 
 echo ""

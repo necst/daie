@@ -104,6 +104,8 @@ if [[ $# -gt 0 ]]; then
 fi
 
 OUT_BIN="${BUILD_DIR}/accuracy_test"
+ENTROPY_BIN="${BUILD_DIR}/entropy_test"
+SOFTMAX_BIN="${BUILD_DIR}/softmax_test"
 BENCH_BIN="${BUILD_DIR}/test_all_functions_neon"
 
 echo "=== Building accuracy NEON harness ==="
@@ -115,6 +117,26 @@ gcc "${CFLAGS[@]}" \
     -lm
 
 echo "Built ${OUT_BIN}"
+
+echo ""
+echo "=== Building entropy NEON harness ==="
+gcc "${CFLAGS[@]}" \
+    -I"${SCRIPT_DIR}" \
+    "${ROOT_DIR}/entropy_test.c" \
+    "${SCRIPT_DIR}/DAIE.c" \
+    -o "${ENTROPY_BIN}" \
+    -lm
+echo "Built ${ENTROPY_BIN}"
+
+echo ""
+echo "=== Building softmax NEON harness ==="
+gcc "${CFLAGS[@]}" \
+    -I"${SCRIPT_DIR}" \
+    "${ROOT_DIR}/softmax_test.c" \
+    "${SCRIPT_DIR}/DAIE.c" \
+    -o "${SOFTMAX_BIN}" \
+    -lm
+echo "Built ${SOFTMAX_BIN}"
 
 if [[ "${BENCH_ALL}" -eq 1 ]]; then
     echo ""
@@ -153,6 +175,14 @@ if [[ "${RUN_SMOKE}" -eq 1 ]]; then
     "${OUT_BIN}" inv both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_inv_smoke.out"
     "${OUT_BIN}" log2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_log2_smoke.out"
     "${OUT_BIN}" exp2 both 0x3f800000 0x3f800100 0 | tee "${BUILD_DIR}/accuracy_test_exp2_smoke.out"
+
+    echo ""
+    echo "=== Running entropy smoke ==="
+    "${ENTROPY_BIN}" both --size 1024 --trials 200 --seed 0xC0FFEE | tee "${BUILD_DIR}/entropy_test_smoke.out"
+
+    echo ""
+    echo "=== Running softmax smoke ==="
+    "${SOFTMAX_BIN}" both --size 1024 --trials 100 --seed 0xC0FFEE | tee "${BUILD_DIR}/softmax_test_smoke.out"
 fi
 
 echo ""

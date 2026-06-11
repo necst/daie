@@ -1,0 +1,48 @@
+Function: exp2
+Range: [0x3f800000, 0x3f800100)
+DAIE 1: exp2_avx512 (safe)
+DAIE 2: exp2_avx512_unsafe (unsafe)
+Base:   scalar exp2f
+Total values: 256
+Vector lanes:  4
+
+=== Throughput ===
+implementation                    seconds        vectors/s       elements/s     checksum
+scalar exp2f                     0.000001     64000000.000    256000000.000   0x3593fdf8
+exp2_avx512                      0.000002     32000000.000    128000000.000   0x3593fdf8
+exp2_avx512_unsafe               0.000000            0.000            0.000   0x3593fdf8
+
+=== Accuracy: exp2_avx512 vs base ===
+Exact bit matches:           256
+Exact value matches:         256
+Class mismatches:            0
+Finite pairs:                256
+Finite unequal values:       0
+Average ULP mismatch:        0.000000
+Mean ULP finite:             0.000000
+Max ULP:                     0
+Average bf16 ULP mismatch:   0.000000
+Mean bf16 ULP finite:        0.000000
+Max bf16 ULP:                0
+NaN payload mismatches:      0
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+=== Accuracy: exp2_avx512_unsafe vs base ===
+Exact bit matches:           256
+Exact value matches:         256
+Class mismatches:            0
+Finite pairs:                256
+Finite unequal values:       0
+Average ULP mismatch:        0.000000
+Mean ULP finite:             0.000000
+Max ULP:                     0
+Average bf16 ULP mismatch:   0.000000
+Mean bf16 ULP finite:        0.000000
+Max bf16 ULP:                0
+NaN payload mismatches:      0
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
