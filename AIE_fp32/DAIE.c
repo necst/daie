@@ -726,26 +726,7 @@ inline aie::vector<float, 8> exp_aie2_bf16(aie::vector<float, 8> x) {
 }
 
 inline aie::vector<float, 8> exp10_aie2_bf16(aie::vector<float, 8> x) {
-    auto xi = as_int32(x);
-    auto zero_mask = is_zero_i(xi);
-    auto nan_mask = is_nan_i(xi);
-    auto pos_inf_mask = aie::eq(xi, INF_VEC);
-    auto neg_inf_mask = is_inf_neg_i(xi);
-    auto uf_mask = aie_lt_fast_const(x, -45.15449934959718f);
-    auto of_mask = aie_gt_fast_const(x, 38.531839419103626f);
-
-    auto special_mask =
-        uf_mask | of_mask | zero_mask | nan_mask | pos_inf_mask | neg_inf_mask;
-    auto x_safe = aie::select(x, aie::broadcast<float, 8>(0.0f), special_mask);
-    auto result = exp2_aie2_bf16(aie::mul(x_safe, LOG2_10).to_vector<float>());
-
-    result = aie::select(result, x, nan_mask);
-    result = aie::select(result, 0.0f, uf_mask);
-    result = aie::select(result, float_vec_from_bits(INF_FP32), of_mask);
-    result = aie::select(result, 1.0f, zero_mask);
-    result = aie::select(result, float_vec_from_bits(INF_FP32), pos_inf_mask);
-    result = aie::select(result, 0.0f, neg_inf_mask);
-    return result;
+    return exp2_aie2_bf16(aie::mul(x, LOG2_10).to_vector<float>());
 }
 
 inline aie::vector<float, 8> pow_aie2_bf16(aie::vector<float, 8> base,

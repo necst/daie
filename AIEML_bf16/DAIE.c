@@ -535,53 +535,9 @@ exp_aie2_bf16(aie::vector<bfloat16, 32> x)
 inline aie::vector<bfloat16, 32>
 exp10_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
-    auto xi = as_int16(x);
-
-    auto zero_mask    = is_zero_i(xi);
-    auto nan_mask     = is_nan_i(xi);
-    auto pos_inf_mask = aie::eq(xi, (int16_t)INF_BF16);
-    auto neg_inf_mask = is_inf_neg_i(xi);
-    auto uf_mask      = aie_lt_fast_scalar(x, (bfloat16)-37.9296875f);
-    auto of_mask      = aie_gt_fast_scalar(x, (bfloat16)38.53125f);
-
-    auto special_mask =
-        uf_mask | of_mask | zero_mask |
-        nan_mask | pos_inf_mask | neg_inf_mask;
-
-    auto x_safe = aie::select(
-        x,
-        aie::broadcast<bfloat16,32>((bfloat16)0.0f),
-        special_mask);
-
     aie::accum<accfloat, 32> scaled_acc =
-        aie::mul(x_safe, (bfloat16)LOG2_10);
-
-    auto result =
-        exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
-
-    result = aie::select(result, x, nan_mask);
-
-    result = aie::select(result,
-        aie::broadcast<bfloat16,32>((bfloat16)0x0000),
-        uf_mask);
-
-    result = aie::select(result,
-        bf16_vec_from_bits(INF_BF16),
-        of_mask);
-
-    result = aie::select(result,
-        aie::broadcast<bfloat16,32>((bfloat16)1.0f),
-        zero_mask);
-
-    result = aie::select(result,
-        bf16_vec_from_bits(INF_BF16),
-        pos_inf_mask);
-
-    result = aie::select(result,
-        aie::broadcast<bfloat16,32>((bfloat16)0x0000),
-        neg_inf_mask);
-
-    return result;
+        aie::mul(x, (bfloat16)LOG2_10);
+    return exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
 }
 
 inline aie::vector<bfloat16, 32>

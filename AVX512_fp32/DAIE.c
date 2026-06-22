@@ -675,38 +675,7 @@ __m512 exp_avx512(__m512 x) {
 }
 
 __m512 exp10_avx512(__m512 x) {
-    const __m512 zero = _mm512_setzero_ps();
-    const __m512 one = _mm512_set1_ps(1.0f);
-    const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i neg_inf_bits = _mm512_set1_epi32(0xFF800000u);
-
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i abs_bits = _mm512_and_si512(xi, abs_mask);
-    __m512i exp_bits = _mm512_and_si512(xi, exp_mask);
-    __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
-
-    __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
-    __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
-                         _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 pos_inf_mask = _mm512_cmpeq_epi32_mask(xi, inf_bits);
-    __mmask16 neg_inf_mask = _mm512_cmpeq_epi32_mask(xi, neg_inf_bits);
-    __mmask16 uf_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(-45.0f), _CMP_LT_OQ);
-    __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(38.53125f), _CMP_GT_OQ);
-
-    __mmask16 special_mask = uf_mask | of_mask | zero_mask | nan_mask | pos_inf_mask | neg_inf_mask;
-    __m512 x_safe = _mm512_mask_mov_ps(x, special_mask, zero);
-    __m512 result = exp2_avx512(_mm512_mul_ps(x_safe, _mm512_set1_ps(LOG2_10)));
-
-    result = _mm512_mask_mov_ps(result, nan_mask, x);
-    result = _mm512_mask_mov_ps(result, uf_mask, zero);
-    result = _mm512_mask_mov_ps(result, of_mask, _mm512_castsi512_ps(inf_bits));
-    result = _mm512_mask_mov_ps(result, zero_mask, one);
-    result = _mm512_mask_mov_ps(result, pos_inf_mask, _mm512_castsi512_ps(inf_bits));
-    result = _mm512_mask_mov_ps(result, neg_inf_mask, zero);
-    return result;
+    return exp2_avx512(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_10)));
 }
 
 __m512 pow_avx512(__m512 base, __m512 exp) {
