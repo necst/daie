@@ -424,7 +424,6 @@ __m512 log2_avx512(__m512 x) {
     __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
                          _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
     __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
-    __mmask16 neg_inf_mask = _mm512_cmpeq_epi32_mask(xi, neg_inf_bits);
     __mmask16 pos_inf_mask = _mm512_cmpeq_epi32_mask(xi, inf_bits);
     __mmask16 neg_mask = _mm512_cmp_ps_mask(x, _mm512_setzero_ps(), _CMP_LT_OQ) & ~zero_mask;
     __mmask16 subnormal_input_mask = _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
