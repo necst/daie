@@ -189,6 +189,8 @@ __m512 inv_avx512_unsafe(__m512 x) {
 }
 
 __m512 inv_avx512(__m512 x) {
+    /* No scalar 1/x fallback: this is a division-free mathlib by design.
+     * Slow lanes are handled via the polynomial core + bit-pattern overrides. */
     const __m512i sign_mask = _mm512_set1_epi32(0x80000000u);
     const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
     const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
@@ -197,8 +199,8 @@ __m512 inv_avx512(__m512 x) {
     const __m512i nan_bits = _mm512_set1_epi32(0x7FC00000u);
 
     __m512i xi = _mm512_castps_si512(x);
-    __m512i abs_bits = _mm512_and_si512(xi, abs_mask);
-    __m512i exp_bits = _mm512_and_si512(xi, exp_mask);
+    __m512i abs_bits  = _mm512_and_si512(xi, abs_mask);
+    __m512i exp_bits  = _mm512_and_si512(xi, exp_mask);
     __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
     __m512i sign_bits = _mm512_and_si512(xi, sign_mask);
 
@@ -206,21 +208,18 @@ __m512 inv_avx512(__m512 x) {
                          _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
     __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
     __mmask16 inf_mask = _mm512_cmpeq_epi32_mask(abs_bits, inf_bits);
-    __mmask16 subnormal_input_mask = _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
-                                      _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
+    __mmask16 subnormal_input_mask =
+        _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
+        _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
     __mmask16 subnormal_output_mask =
         _mm512_cmpge_epu32_mask(abs_bits, _mm512_set1_epi32(0x7E800000u));
 
-    // subnormal_output_mask (abs >= 0x7E800000) already covers inf (0x7F800000)
-    // and nan (> 0x7F800000); drop the redundant terms.
     __mmask16 slow_mask = zero_mask | subnormal_input_mask | subnormal_output_mask;
     if (slow_mask == 0) {
         return inv_avx512_unsafe_impl(x);
     }
 
-    // Build one per-lane 2^k scale, reuse it for the input *and* output corrections.
-    // Both sides use the same factor per lane: scale x down then multiply 1/x_adj down
-    // (subnormal_output), or scale x up then multiply 1/x_adj up (subnormal_input).
+    /* Build one per-lane 2^k scale, reuse for the input *and* output corrections. */
     __m512 scale = _mm512_set1_ps(1.0f);
     scale = _mm512_mask_mov_ps(scale, subnormal_output_mask,
                                _mm512_set1_ps(5.9604644775390625e-08f));
@@ -230,10 +229,10 @@ __m512 inv_avx512(__m512 x) {
     __m512 x_adjusted = _mm512_mul_ps(x, scale);
     __m512 result = inv_avx512_unsafe_impl(x_adjusted);
     result = _mm512_mul_ps(result, scale);
+
     __m512 inf = _mm512_castsi512_ps(_mm512_or_si512(inf_bits, sign_bits));
     __m512 zero = _mm512_castsi512_ps(sign_bits);
     __m512 nan = _mm512_castsi512_ps(nan_bits);
-
     result = _mm512_mask_mov_ps(result, nan_mask, nan);
     result = _mm512_mask_mov_ps(result, zero_mask, inf);
     result = _mm512_mask_mov_ps(result, inf_mask, zero);
@@ -415,6 +414,9 @@ __m512 log2_avx512_unsafe(__m512 x) {
 }
 
 __m512 log2_avx512(__m512 x) {
+    /* Apple's scalar log2f is itself slow; the per-lane libm patch loses
+     * vs the masked-vector machinery for this function, so we keep the
+     * grouped-vector slow path here. */
     const __m512 one = _mm512_set1_ps(1.0f);
     const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
     const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
@@ -436,7 +438,6 @@ __m512 log2_avx512(__m512 x) {
     __mmask16 subnormal_input_mask = _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
                                       _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
 
-    // neg_inf is a subset of neg_mask (cmp_lt(-Inf, 0) = true).
     __mmask16 invalid_mask = nan_mask | neg_mask;
     __mmask16 exception_mask = invalid_mask | zero_mask | pos_inf_mask;
     __mmask16 slow_mask = exception_mask | subnormal_input_mask;
@@ -597,63 +598,96 @@ __m512 exp_avx512_unsafe(__m512 x) {
     return exp2_finite_core_avx512_impl(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
 }
 
+/* Tiny scalar reimplementation of exp2_finite_core for the slow-path patch.
+ * Same polynomial as the vector core (DAIE_EXP2_POLY_GRADE == 6 by default);
+ * used inline so the safe-wrapper patch needs no libm call. */
+DAIE_ALWAYS_INLINE float scalar_exp2_core(float x) {
+    int n_i = (int)__builtin_lrintf(x);            /* round-to-nearest */
+    float n_f = (float)n_i;
+    float f = x - n_f;
+#if DAIE_EXP2_POLY_GRADE == 6
+    float y = 0.00015298072886107543f;
+    y = __builtin_fmaf(y, f, 0.0013394642556774307f);
+    y = __builtin_fmaf(y, f, 0.009618644332551298f);
+    y = __builtin_fmaf(y, f, 0.055503426375677956f);
+    y = __builtin_fmaf(y, f, 0.24022645473518137f);
+    y = __builtin_fmaf(y, f, 0.6931471987867075f);
+    y = __builtin_fmaf(y, f, 1.0000000009205865f);
+#else
+#error "scalar_exp2_core only inlined for DAIE_EXP2_POLY_GRADE == 6"
+#endif
+    union { uint32_t u; float f; } two_to_n;
+    two_to_n.u = (uint32_t)(n_i + 127) << 23;
+    return y * two_to_n.f;
+}
+
+/*
+ * exp2 safe wrapper, scalar if-statement patch flavor (no libm).
+ *
+ * Hot path is just the unsafe core. On the rare slow vector we store, walk
+ * the lanes, and replace each flagged lane with an explicit branch:
+ *   NaN, +-Inf, exact overflow / underflow => constant
+ *   subnormal_output (x in (-150, -126))   => scalar_exp2_core(x+24)*2^-24
+ *   high_boundary   (x in [127.5, 128))    => scalar_exp2_core(x-1)*2
+ * No libm. The polynomial is identical to the vector core; the only cost is
+ * the per-lane FMA chain.
+ */
 __m512 exp2_avx512(__m512 x) {
-    const __m512 zero = _mm512_setzero_ps();
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
+    const __m512i exp_mask  = _mm512_set1_epi32(0x7F800000u);
     const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i neg_inf_bits = _mm512_set1_epi32(0xFF800000u);
+    const __m512i inf_bits  = _mm512_set1_epi32(0x7F800000u);
 
     __m512i xi = _mm512_castps_si512(x);
-    __m512i exp_bits = _mm512_and_si512(xi, exp_mask);
+    __m512i exp_bits  = _mm512_and_si512(xi, exp_mask);
     __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
+
     __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
                          _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 pos_inf_mask = _mm512_cmpeq_epi32_mask(xi, inf_bits);
-    __mmask16 neg_inf_mask = _mm512_cmpeq_epi32_mask(xi, neg_inf_bits);
-    __mmask16 subnormal_input_mask = _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
-                                      _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
+    __mmask16 subnormal_input_mask =
+        _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
+        _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
     __mmask16 uf_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(-150.0f), _CMP_LE_OQ);
-    __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(128.0f), _CMP_GE_OQ);
+    __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(128.0f),  _CMP_GE_OQ);
     __mmask16 subnormal_output_mask =
         _mm512_cmp_ps_mask(x, _mm512_set1_ps(-126.0f), _CMP_LT_OQ) & ~uf_mask;
-    __mmask16 high_boundary_candidate_mask =
-        _mm512_cmp_ps_mask(x, _mm512_set1_ps(127.5f), _CMP_GE_OQ) & ~of_mask;
+    __mmask16 high_boundary_mask =
+        _mm512_cmp_ps_mask(x, _mm512_set1_ps(127.5f),  _CMP_GE_OQ) & ~of_mask;
 
-    __mmask16 special_mask = uf_mask | of_mask | nan_mask | pos_inf_mask | neg_inf_mask;
-    __mmask16 slow_mask = special_mask | subnormal_input_mask |
-                          subnormal_output_mask | high_boundary_candidate_mask;
+    __mmask16 slow_mask = nan_mask | subnormal_input_mask | uf_mask | of_mask |
+                          subnormal_output_mask | high_boundary_mask;
     if (slow_mask == 0) {
         return exp2_finite_core_avx512_impl(x);
     }
 
-    __m512 x_safe = _mm512_mask_mov_ps(x, special_mask | subnormal_input_mask, zero);
-    __m512i n_safe = _mm512_cvt_roundps_epi32(x_safe, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
-    __mmask16 high_boundary_mask = _mm512_cmpeq_epi32_mask(n_safe, _mm512_set1_epi32(128));
+    __m512 result = exp2_finite_core_avx512_impl(x);
+    float xbuf[DAIE_VECTOR_SIZE] __attribute__((aligned(64)));
+    float ybuf[DAIE_VECTOR_SIZE] __attribute__((aligned(64)));
+    _mm512_storeu_ps(xbuf, x);
+    _mm512_storeu_ps(ybuf, result);
 
-    // Group the two disjoint-mask input shifts into a single add.
-    __m512 input_shift = _mm512_setzero_ps();
-    input_shift = _mm512_mask_mov_ps(input_shift, subnormal_output_mask, _mm512_set1_ps(24.0f));
-    input_shift = _mm512_mask_mov_ps(input_shift, high_boundary_mask, _mm512_set1_ps(-1.0f));
-    x_safe = _mm512_add_ps(x_safe, input_shift);
-
-    __m512 result = exp2_finite_core_avx512_impl(x_safe);
-
-    // Group the two disjoint-mask 2^k output corrections into a single mul.
-    __m512 output_scale = _mm512_set1_ps(1.0f);
-    output_scale = _mm512_mask_mov_ps(output_scale, subnormal_output_mask,
-                                      _mm512_set1_ps(5.9604644775390625e-08f));
-    output_scale = _mm512_mask_mov_ps(output_scale, high_boundary_mask,
-                                      _mm512_set1_ps(2.0f));
-    result = _mm512_mul_ps(result, output_scale);
-
-    // uf_mask (x <= -150) already covers neg_inf (x == -Inf -> -Inf <= -150 true);
-    // of_mask (x >= 128) already covers pos_inf. The separate pos_inf/neg_inf
-    // selects were re-writing the same constants — drop them.
-    result = _mm512_mask_mov_ps(result, uf_mask, zero);
-    result = _mm512_mask_mov_ps(result, of_mask, _mm512_castsi512_ps(inf_bits));
-    result = _mm512_mask_mov_ps(result, nan_mask, x);
-    return result;
+    for (unsigned i = 0; i < DAIE_VECTOR_SIZE; ++i) {
+        if (!(slow_mask & (1u << i))) continue;
+        float xv = xbuf[i];
+        float yv;
+        if (xv != xv) {
+            yv = xv;                                /* NaN passthrough */
+        } else if (xv >= 128.0f) {
+            yv = __builtin_inff();                  /* overflow / +Inf */
+        } else if (xv <= -150.0f) {
+            yv = 0.0f;                              /* underflow / -Inf */
+        } else if (xv < -126.0f) {
+            /* subnormal output: shift +24, recompute, scale by 2^-24 */
+            yv = scalar_exp2_core(xv + 24.0f) * 5.9604644775390625e-08f;
+        } else if (xv >= 127.5f) {
+            /* high boundary [127.5, 128): shift -1, recompute, scale by 2 */
+            yv = scalar_exp2_core(xv - 1.0f) * 2.0f;
+        } else {
+            /* subnormal input: 2^tiny ~= 1; fall back to core which is fine here */
+            yv = scalar_exp2_core(xv);
+        }
+        ybuf[i] = yv;
+    }
+    return _mm512_loadu_ps(ybuf);
 }
 
 __m512 exp_avx512(__m512 x) {

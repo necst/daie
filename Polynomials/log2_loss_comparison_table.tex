@@ -1,0 +1,27 @@
+\begin{table}[ht]
+\centering
+\caption{Log2 centered-root polynomial fit error by loss function and polynomial degree.}
+\label{tab:log2-loss-comparison}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Loss & Degree & Mean ULP & Max ULP & Mean BF16 Excess & Max BF16 Excess & Mean Abs. Error & Max Abs. Error \\
+\midrule
+Standard L2 & 2 & 1.07e+04 & 4.91e+04 & 0.000e+00 & 0.000e+00 & 4.072e-04 & 2.926e-03 \\
+Relative Error & 2 & 1.02e+04 & 4.14e+04 & 0.000e+00 & 0.000e+00 & 3.877e-04 & 2.467e-03 \\
+ULP Norm & 2 & 1.07e+04 & 4.91e+04 & 0.000e+00 & 0.000e+00 & 4.072e-04 & 2.926e-03 \\
+MinMax ULP (sampled) & 2 & 1.25e+04 & 3.78e+04 & 0.000e+00 & 0.000e+00 & 4.243e-04 & 1.831e-03 \\
+Standard L2 & 4 & 222 & 1.2e+03 & 0.000e+00 & 0.000e+00 & 7.870e-06 & 7.170e-05 \\
+Relative Error & 4 & 212 & 1.01e+03 & 0.000e+00 & 0.000e+00 & 7.541e-06 & 5.996e-05 \\
+ULP Norm & 4 & 222 & 1.2e+03 & 0.000e+00 & 0.000e+00 & 7.870e-06 & 7.170e-05 \\
+MinMax ULP (sampled) & 4 & 255 & 996 & 0.000e+00 & 0.000e+00 & 8.423e-06 & 3.624e-05 \\
+Standard L2 & 6 & 5.03 & 32 & 0.000e+00 & 0.000e+00 & 1.740e-07 & 1.907e-06 \\
+Relative Error & 6 & 4.82 & 26 & 0.000e+00 & 0.000e+00 & 1.674e-07 & 1.550e-06 \\
+ULP Norm & 6 & 5.03 & 32 & 0.000e+00 & 0.000e+00 & 1.740e-07 & 1.907e-06 \\
+MinMax ULP (sampled) & 6 & 5.95 & 21 & 0.000e+00 & 0.000e+00 & 1.895e-07 & 8.345e-07 \\
+Standard L2 & 8 & 0.124 & 1 & 0.000e+00 & 0.000e+00 & 4.148e-09 & 5.960e-08 \\
+Relative Error & 8 & 0.118 & 1 & 0.000e+00 & 0.000e+00 & 3.997e-09 & 5.960e-08 \\
+ULP Norm & 8 & 0.124 & 1 & 0.000e+00 & 0.000e+00 & 4.148e-09 & 5.960e-08 \\
+MinMax ULP (sampled) & 8 & 0.145 & 1 & 0.000e+00 & 0.000e+00 & 4.451e-09 & 5.960e-08 \\
+\bottomrule
+\end{tabular}
+\end{table}

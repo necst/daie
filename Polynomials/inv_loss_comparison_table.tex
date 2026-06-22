@@ -1,0 +1,31 @@
+\begin{table}[ht]
+\centering
+\caption{Inverse polynomial fit error by loss function and polynomial degree.}
+\label{tab:inv-loss-comparison}
+\begin{tabular}{lrrrrrr}
+\toprule
+Loss & Degree & Train Loss & Mean ULP & Max ULP & Mean Abs. Error & Max Abs. Error \\
+\midrule
+Standard L2 & 2 & 0.186 & 6.15e+04 & 2.34e+05 & 3.664e-03 & 0.014 \\
+Relative Error & 2 & 0.349 & 6.03e+04 & 3.02e+05 & 3.595e-03 & 0.018 \\
+ULP Norm & 2 & 5.24e+13 & 6.15e+04 & 2.34e+05 & 3.663e-03 & 0.014 \\
+MinMax ULP & 2 & 1.23e+05 & 7.71e+04 & 1.24e+05 & 4.598e-03 & 7.365e-03 \\
+Standard L2 & 4 & 1.656e-04 & 1.83e+03 & 8.66e+03 & 1.093e-04 & 5.165e-04 \\
+Relative Error & 4 & 3.115e-04 & 1.8e+03 & 1.14e+04 & 1.073e-04 & 6.821e-04 \\
+ULP Norm & 4 & 4.66e+10 & 1.83e+03 & 8.67e+03 & 1.093e-04 & 5.170e-04 \\
+MinMax ULP & 4 & 3.63e+03 & 2.3e+03 & 3.64e+03 & 1.370e-04 & 2.171e-04 \\
+Standard L2 & 6 & 1.453e-07 & 54.3 & 298 & 3.239e-06 & 1.776e-05 \\
+Relative Error & 6 & 2.735e-07 & 53.4 & 398 & 3.180e-06 & 2.372e-05 \\
+ULP Norm & 6 & 4.09e+07 & 54.3 & 299 & 3.238e-06 & 1.782e-05 \\
+MinMax ULP & 6 & 107 & 67.9 & 109 & 4.048e-06 & 6.497e-06 \\
+Standard L2 & 8 & 1.269e-10 & 1.62 & 11 & 9.651e-08 & 6.557e-07 \\
+Relative Error & 8 & 2.389e-10 & 1.59 & 14 & 9.468e-08 & 8.345e-07 \\
+ULP Norm & 8 & 3.57e+04 & 1.62 & 11 & 9.647e-08 & 6.557e-07 \\
+MinMax ULP & 8 & 2.85 & 2.02 & 5 & 1.202e-07 & 2.980e-07 \\
+Standard L2 & 10 & 1.105e-13 & 0.256 & 2 & 1.528e-08 & 1.192e-07 \\
+Relative Error & 10 & 2.080e-13 & 0.256 & 2 & 1.527e-08 & 1.192e-07 \\
+ULP Norm & 10 & 31.1 & 0.256 & 2 & 1.528e-08 & 1.192e-07 \\
+MinMax ULP & 10 & 0.000e+00 & 0.533 & 2 & 3.177e-08 & 1.192e-07 \\
+\bottomrule
+\end{tabular}
+\end{table}

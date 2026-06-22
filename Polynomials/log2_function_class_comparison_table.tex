@@ -1,0 +1,26 @@
+\begin{table}[ht]
+\centering
+\caption{Log2 polynomial approximation error by function class and polynomial degree using L2 fitting on all fp32 values in $[1,2]$.}
+\label{tab:log2-function-class-comparison}
+\begin{tabular}{lrrrrrr}
+\toprule
+Function Class & Degree & Train Loss & Mean ULP & Max ULP & Mean Abs. Error & Max Abs. Error \\
+\midrule
+Naive & 2 & 36.1 & 2.71e+05 & 1.01e+09 & 2.504e-03 & 9.031e-03 \
+Root & 2 & 17.4 & 1.91e+04 & 7.35e+04 & 8.193e-04 & 4.601e-03 \
+Root + Centering & 2 & 21.4 & 1.07e+04 & 4.91e+04 & 4.072e-04 & 2.926e-03 \
+Naive & 4 & 0.0116 & 1.11e+04 & 9.62e+08 & 4.476e-05 & 2.043e-04 \
+Root & 4 & 7.172e-03 & 393 & 1.95e+03 & 1.657e-05 & 1.168e-04 \
+Root + Centering & 4 & 8.362e-03 & 222 & 1.2e+03 & 7.870e-06 & 7.170e-05 \
+Naive & 6 & 5.176e-06 & 511 & 9.17e+08 & 9.465e-07 & 5.066e-06 \
+Root & 6 & 3.627e-06 & 8.76 & 52 & 3.717e-07 & 3.099e-06 \
+Root + Centering & 6 & 4.069e-06 & 5.03 & 32 & 1.740e-07 & 1.907e-06 \
+Naive & 8 & 2.733e-09 & 117 & 8.73e+08 & 2.175e-08 & 1.313e-07 \
+Root & 8 & 2.058e-09 & 0.205 & 2 & 8.841e-09 & 1.192e-07 \
+Root + Centering & 8 & 2.284e-09 & 0.124 & 1 & 4.148e-09 & 5.960e-08 \
+Naive & 10 & 1.593e-12 & 99.2 & 8.29e+08 & 5.271e-10 & 5.960e-08 \
+Root & 10 & 1.258e-12 & 5.102e-03 & 1 & 2.170e-10 & 5.960e-08 \
+Root + Centering & 10 & 1.403e-12 & 2.946e-03 & 1 & 1.013e-10 & 5.960e-08 \
+\bottomrule
+\end{tabular}
+\end{table}
