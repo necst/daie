@@ -1,0 +1,49 @@
+Operation: vectorized stable softmax
+Vector length: 4096
+Trials: 200
+Input range: [-8.000,  8.000]
+Seed: 0x058f36e1
+Variant: both
+Precision: fp32
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+softmax[Sleef_expf4_u10advsimd]              0.002094        95510.984    391212989.494   2.000000e+02
+softmax[DAIE exp_avx512]                     0.002579        77549.438    317642497.092   2.000000e+02
+softmax[DAIE exp_avx512_unsafe]              0.001737       115141.048    471617731.721   2.000000e+02
+
+=== Accuracy: softmax[DAIE exp_avx512] vs softmax[Sleef_expf4_u10advsimd] ===
+Element pairs:                 819200
+Exact bit matches:             175448
+Exact value matches:           175448
+Finite pairs:                  819200
+Mean abs err:                  8.837756e-12
+Max abs err:                   6.984919e-10
+Mean rel err:                  1.942281e-07
+Max rel err:                   1.023206e-06
+Mean ULP:                      2.354248
+Max ULP:                       16
+Max |sum(daie)-sum(sleef)|:    1.060768e-07
+Worst element (trial seed=0x0aba9ed6, idx=2019):
+  input = -7.913712502e+00
+  daie  =  4.603399606e-10
+  sleef =  4.603395165e-10
+
+=== Accuracy: softmax[DAIE exp_avx512_unsafe] vs softmax[Sleef_expf4_u10advsimd] ===
+Element pairs:                 819200
+Exact bit matches:             175448
+Exact value matches:           175448
+Finite pairs:                  819200
+Mean abs err:                  8.837756e-12
+Max abs err:                   6.984919e-10
+Mean rel err:                  1.942281e-07
+Max rel err:                   1.023206e-06
+Mean ULP:                      2.354248
+Max ULP:                       16
+Max |sum(daie)-sum(sleef)|:    1.060768e-07
+Worst element (trial seed=0x0aba9ed6, idx=2019):
+  input = -7.913712502e+00
+  daie  =  4.603399606e-10
+  sleef =  4.603395165e-10
+
