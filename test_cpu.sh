@@ -9,31 +9,23 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${ROOT_DIR}/bin"
-mkdir -p "${BUILD_DIR}"
+RESULTS_DIR="${ROOT_DIR}/results"
+mkdir -p "${BUILD_DIR}" "${RESULTS_DIR}"
 
 print_usage() {
     cat <<EOF
-Usage: $0 <arm|avx512> [fp32|bf16] [accuracy|entropy] [test options]
+Usage: $0 <arm|avx512> [fp32|bf16] [--machine NAME] [--csv PATH] [--throughput PATH]
 
-Default: fp32 accuracy all both
+Always sweeps the full input bit-pattern range for inv / exp2 / log2 on the
+selected backend, evaluating every DAIE candidate (safe + unsafe) and every
+SLEEF variant (u35 + u10) available against scalar libm as the universal
+reference. Emits two CSVs (defaults below) in append mode so multi-machine
+results accumulate.
 
-Accuracy arguments:
-  [inv|exp2|log2|all] [safe|unsafe|both]
-  --range START END     Test half-open bit-pattern range [START, END).
-  --progress N          Print progress every N scalar values.
-
-Entropy arguments:
-  [safe|unsafe|both]
-  --size N              Histogram length.
-  --trials N            Number of random histograms.
-  --max-count N         Per-bin upper bound.
-  --seed S              32-bit RNG seed.
-
-Examples:
-  $0 arm fp32 accuracy all both --range 0x3f800000 0x3f801000
-  $0 arm bf16 accuracy log2 unsafe --range 0x3f80 0x4000
-  $0 arm bf16 entropy unsafe --size 1024 --trials 1000
-  $0 avx512 fp32 accuracy log2 unsafe --range 0x00000000 0x01000000 --progress 1000000
+Defaults:
+  --csv         ${RESULTS_DIR}/accuracy.csv
+  --throughput  ${RESULTS_DIR}/throughput.csv
+  --machine     gethostname() short name (or \$DAIE_MACHINE)
 EOF
 }
 
@@ -42,57 +34,46 @@ if [[ $# -lt 1 ]]; then
     exit 2
 fi
 
-target="$1"
-shift
+case "$1" in
+    -h|--help) print_usage; exit 0 ;;
+esac
 
+target="$1"; shift
 precision="fp32"
-if [[ $# -gt 0 ]]; then
-    case "$1" in
-        fp32|bf16)
-            precision="$1"
-            shift
-            ;;
-    esac
+if [[ $# -gt 0 ]] && [[ "$1" == "fp32" || "$1" == "bf16" ]]; then
+    precision="$1"; shift
 fi
 
-mode="accuracy"
-if [[ $# -gt 0 ]]; then
+EXTRA_ARGS=()
+ACC_CSV="${RESULTS_DIR}/accuracy.csv"
+TPUT_CSV="${RESULTS_DIR}/throughput.csv"
+MACHINE_ARG=()
+
+while [[ $# -gt 0 ]]; do
     case "$1" in
-        accuracy|entropy)
-            mode="$1"
-            shift
-            ;;
+        --csv)        ACC_CSV="$2"; shift 2 ;;
+        --throughput) TPUT_CSV="$2"; shift 2 ;;
+        --machine)    MACHINE_ARG=(--machine "$2"); shift 2 ;;
+        *)            EXTRA_ARGS+=("$1"); shift ;;
     esac
-fi
+done
 
 CC="${CC:-gcc}"
-CFLAGS=(
-    -O3
-    -Wall
-    -Wextra
-)
-LDFLAGS=(
-    -lm
-)
+CFLAGS=(-O3 -Wall -Wextra)
+LDFLAGS=(-lm)
 
 case "${target}" in
     arm)
         case "${precision}" in
             fp32)
                 CPU_DIR="${ROOT_DIR}/NEON_fp32"
+                CFLAGS+=(-march=native)
                 ;;
             bf16)
                 CPU_DIR="${ROOT_DIR}/NEON_bf16"
-                CFLAGS+=(
-                    -march=armv8.6-a+bf16
-                    -DDAIE_PRECISION_BF16
-                )
+                CFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16)
                 ;;
-            *)
-                echo "Unknown precision '${precision}'. Expected fp32 or bf16." >&2
-                print_usage >&2
-                exit 2
-                ;;
+            *) echo "bad precision" >&2; exit 2 ;;
         esac
         ;;
     avx512)
@@ -102,124 +83,69 @@ case "${target}" in
                 ;;
             bf16)
                 CPU_DIR="${ROOT_DIR}/AVX512_bf16"
-                CFLAGS+=(
-                    -mavx512bf16
-                    -DDAIE_PRECISION_BF16
-                )
+                CFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16)
                 ;;
-            *)
-                echo "Unknown precision '${precision}'. Expected fp32 or bf16." >&2
-                print_usage >&2
-                exit 2
-                ;;
+            *) echo "bad precision" >&2; exit 2 ;;
         esac
-        CFLAGS+=(
-            -march=native
-            -mavx512f
-            -mfma
-        )
-
-        if [[ "${precision}" == "fp32" ]]; then
-            SLEEF_PREFIX=""
-            if [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${SLEEF_ROOT}"
-            elif [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/build/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${SLEEF_ROOT}/build"
-            elif [[ -n "${CONDA_PREFIX:-}" && -f "${CONDA_PREFIX}/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${CONDA_PREFIX}"
-            elif [[ -f "${HOME}/miniconda3/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${HOME}/miniconda3"
-            elif [[ -f "${HOME}/sleef/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${HOME}/sleef"
-            elif [[ -f "${HOME}/sleef/build/include/sleef.h" ]]; then
-                SLEEF_PREFIX="${HOME}/sleef/build"
-            fi
-
-            if [[ -z "${SLEEF_PREFIX}" ]]; then
-                echo "SLEEF not found. Set SLEEF_ROOT or install SLEEF in CONDA_PREFIX." >&2
-                exit 1
-            fi
-
-            CFLAGS+=(
-                -DDAIE_ENABLE_SLEEF
-                "-I${SLEEF_PREFIX}/include"
-            )
-            LDFLAGS=(
-                "-L${SLEEF_PREFIX}/lib"
-                -lsleef
-                -lm
-            )
-            export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-            export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
-        fi
+        CFLAGS+=(-march=native -mavx512f -mfma)
         ;;
-    -h|--help)
-        print_usage
-        exit 0
-        ;;
-    *)
-        echo "Unknown target '${target}'. Expected arm or avx512." >&2
-        print_usage >&2
-        exit 2
-        ;;
+    *) echo "Unknown target '${target}'." >&2; exit 2 ;;
 esac
 
-if [[ ! -d "${CPU_DIR}" ]]; then
-    echo "CPU implementation directory not found: ${CPU_DIR}" >&2
-    exit 1
-fi
-
-TEST_ARGS=("$@")
-if [[ ${#TEST_ARGS[@]} -eq 0 ]]; then
-    if [[ "${mode}" == "accuracy" ]]; then
-        if [[ "${precision}" == "bf16" ]]; then
-            TEST_ARGS=(all unsafe)
-        else
-            TEST_ARGS=(all both)
-        fi
+# SLEEF detection (fp32 paths only).
+if [[ "${precision}" == "fp32" ]]; then
+    SLEEF_PREFIX=""
+    if [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${SLEEF_ROOT}"
+    elif [[ -n "${SLEEF_ROOT:-}" && -f "${SLEEF_ROOT}/build/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${SLEEF_ROOT}/build"
+    elif [[ -n "${CONDA_PREFIX:-}" && -f "${CONDA_PREFIX}/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${CONDA_PREFIX}"
+    elif [[ -f "${HOME}/miniconda3/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${HOME}/miniconda3"
+    elif [[ -f "${HOME}/sleef/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${HOME}/sleef"
+    elif [[ -f "${HOME}/sleef/build/include/sleef.h" ]]; then
+        SLEEF_PREFIX="${HOME}/sleef/build"
+    elif [[ -f "/opt/homebrew/include/sleef.h" ]]; then
+        SLEEF_PREFIX="/opt/homebrew"
+    elif [[ -f "/usr/local/include/sleef.h" ]]; then
+        SLEEF_PREFIX="/usr/local"
+    fi
+    if [[ -n "${SLEEF_PREFIX}" ]]; then
+        CFLAGS+=(-DDAIE_ENABLE_SLEEF "-I${SLEEF_PREFIX}/include")
+        LDFLAGS=("-L${SLEEF_PREFIX}/lib" -lsleef -lm)
+        export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+        export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
     else
-        if [[ "${precision}" == "bf16" ]]; then
-            TEST_ARGS=(unsafe)
-        else
-            TEST_ARGS=(both)
-        fi
+        echo "warning: SLEEF not found; SLEEF u35/u10 candidates will be skipped." >&2
     fi
 fi
 
-case "${mode}" in
-    accuracy)
-        TEST_SOURCE="${ROOT_DIR}/accuracy_test.c"
-        OUT_BIN="${BUILD_DIR}/accuracy_test_${target}_${precision}"
-        ;;
-    entropy)
-        TEST_SOURCE="${ROOT_DIR}/entropy_test.c"
-        OUT_BIN="${BUILD_DIR}/entropy_test_${target}_${precision}"
-        ;;
-    *)
-        echo "Unknown test mode '${mode}'. Expected accuracy or entropy." >&2
-        print_usage >&2
-        exit 2
-        ;;
-esac
-
-if [[ ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
-    if [[ "${target}" == "avx512" && "${precision}" == "bf16" ]]; then
-        echo "AVX512 BF16 placeholder exists, but ${CPU_DIR}/DAIE.c and ${CPU_DIR}/DAIE.h are not implemented yet." >&2
-    else
-        echo "CPU implementation files not found in ${CPU_DIR}" >&2
-    fi
+if [[ ! -d "${CPU_DIR}" || ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
+    echo "CPU implementation files not found in ${CPU_DIR}" >&2
     exit 1
 fi
 
-echo "=== Building ${target} ${precision} ${mode} test ==="
+OUT_BIN="${BUILD_DIR}/accuracy_test_${target}_${precision}"
+echo "=== Building ${target} ${precision} accuracy_test ==="
 "${CC}" "${CFLAGS[@]}" \
     -I"${CPU_DIR}" \
-    "${TEST_SOURCE}" \
+    "${ROOT_DIR}/accuracy_test.c" \
     "${CPU_DIR}/DAIE.c" \
     -o "${OUT_BIN}" \
     "${LDFLAGS[@]}"
-
 echo "Built ${OUT_BIN}"
 echo ""
-echo "=== Running ${target} ${precision} ${mode} test: ${TEST_ARGS[*]} ==="
-"${OUT_BIN}" "${TEST_ARGS[@]}"
+
+echo "=== Running ${target} ${precision} accuracy + throughput sweep ==="
+"${OUT_BIN}" \
+    --csv "${ACC_CSV}" \
+    --throughput "${TPUT_CSV}" \
+    ${MACHINE_ARG[@]+"${MACHINE_ARG[@]}"} \
+    ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+
+echo ""
+echo "Done. Appended rows to:"
+echo "  ${ACC_CSV}"
+echo "  ${TPUT_CSV}"

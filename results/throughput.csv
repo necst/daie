@@ -1,64 +1,14 @@
-machine,isa,precision,vector_lanes,workload,vector_size,trials,implementation,library,precision_ulp,variant,seconds,throughput_elements_per_s,checksum
-stellar,avx512,fp32,16,softmax,1048576,200.0,Sleef_expf16_u10avx512f,sleef,1.0,reference,1.000141,209685572.687,2.000000e+02
-stellar,avx512,fp32,16,softmax,1048576,200.0,DAIE exp_avx512,daie,,safe,0.979473,214110265.835,2.000000e+02
-stellar,avx512,fp32,16,softmax,1048576,200.0,DAIE exp_avx512_unsafe,daie,,unsafe,0.961497,218113278.374,2.000000e+02
-stellar,avx512,fp32,16,entropy,1048576,1000.0,Sleef_log2f16_u35avx512f,sleef,3.5,reference,3.042597,344631940.255,1.972117e+04
-stellar,avx512,fp32,16,entropy,1048576,1000.0,Sleef_log2f16_u10avx512f,sleef,1.0,reference,3.677699,285117416.912,1.972117e+04
-stellar,avx512,fp32,16,entropy,1048576,1000.0,DAIE log2_avx512,daie,,safe,3.243627,323272637.145,1.972117e+04
-stellar,avx512,fp32,16,entropy,1048576,1000.0,DAIE log2_avx512_unsafe,daie,,unsafe,3.088697,339488149.707,1.972117e+04
-m5,neon,fp32,4,softmax,1048576,200.0,Sleef_expf4_u10advsimd,sleef,1.0,reference,0.537116,390446756.38,2.000000e+02
-m5,neon,fp32,4,softmax,1048576,200.0,DAIE exp_avx512,daie,,safe,0.667925,313980162.443,2.000000e+02
-m5,neon,fp32,4,softmax,1048576,200.0,DAIE exp_avx512_unsafe,daie,,unsafe,0.397592,527463329.242,2.000000e+02
-m5,neon,fp32,4,entropy,1048576,1000.0,Sleef_log2f4_u35advsimd,sleef,3.5,reference,1.739245,602891484.523,1.972117e+04
-m5,neon,fp32,4,entropy,1048576,1000.0,Sleef_log2f4_u10advsimd,sleef,1.0,reference,1.770506,592246510.32,1.972117e+04
-m5,neon,fp32,4,entropy,1048576,1000.0,DAIE log2_avx512,daie,,safe,1.873533,559678425.734,1.972117e+04
-m5,neon,fp32,4,entropy,1048576,1000.0,DAIE log2_avx512_unsafe,daie,,unsafe,1.038647,1009559551.994,1.972117e+04
-sami,neon,fp32,4,softmax,1048576,200.0,Sleef_expf4_u10advsimd,sleef,1.0,reference,1.987688,105507118.863,2.000000e+02
-sami,neon,fp32,4,softmax,1048576,200.0,DAIE exp_avx512,daie,,safe,3.972407,52792972.869,2.000000e+02
-sami,neon,fp32,4,softmax,1048576,200.0,DAIE exp_avx512_unsafe,daie,,unsafe,1.635139,128255238.414,2.000000e+02
-sami,neon,fp32,4,entropy,1048576,1000.0,Sleef_log2f4_u35advsimd,sleef,3.5,reference,8.055086,130175647.623,1.972117e+04
-sami,neon,fp32,4,entropy,1048576,1000.0,Sleef_log2f4_u10advsimd,sleef,1.0,reference,9.84531,106505132.809,1.972117e+04
-sami,neon,fp32,4,entropy,1048576,1000.0,DAIE log2_avx512,daie,,safe,20.304359,51642901.303,1.972117e+04
-sami,neon,fp32,4,entropy,1048576,1000.0,DAIE log2_avx512_unsafe,daie,,unsafe,9.4553,110898232.162,1.972117e+04
-stellar,avx512,fp32,16,accuracy_inv,4294967296,,_mm512_div_ps(1.0f x),hw,,reference,10.31566,416354077.351,0xa18b3600
-stellar,avx512,fp32,16,accuracy_inv,4294967296,,inv_avx512,daie,,safe,12.934672,332050743.053,0xe9ce7a2c
-stellar,avx512,fp32,16,accuracy_inv,4294967296,,inv_avx512_unsafe,daie,,unsafe,13.153521,326526062.868,0x1cd07461
-stellar,avx512,fp32,16,accuracy_exp2,4294967296,,Sleef_exp2f16_u35avx512f,sleef,3.5,reference,13.271339,323627272.617,0x6a0c5017
-stellar,avx512,fp32,16,accuracy_exp2,4294967296,,exp2_avx512,daie,,safe,13.302399,322871643.702,0x3da3fa3d
-stellar,avx512,fp32,16,accuracy_exp2,4294967296,,exp2_avx512_unsafe,daie,,unsafe,12.703216,338100773.751,0x4adeb3a2
-stellar,avx512,fp32,16,accuracy_log2,4294967296,,Sleef_log2f16_u35avx512f,sleef,3.5,reference,12.768186,336380374.394,0x0bb8bebe
-stellar,avx512,fp32,16,accuracy_log2,4294967296,,log2_avx512,daie,,safe,13.66782,314239370.922,0x11bf4832
-stellar,avx512,fp32,16,accuracy_log2,4294967296,,log2_avx512_unsafe,daie,,unsafe,12.934731,332049205.987,0x13d4a1b6
-m5,neon,fp32,4,accuracy_inv,4294967296,,scalar 1.0f / x,libm,,reference,4.192001,1024562564.751,0xa18b3600
-m5,neon,fp32,4,accuracy_inv,4294967296,,inv_avx512,daie,,safe,5.828453,736896616.649,0xe9ce7a2c
-m5,neon,fp32,4,accuracy_inv,4294967296,,inv_avx512_unsafe,daie,,unsafe,5.008863,857473501.671,0x1cd07461
-m5,neon,fp32,4,accuracy_exp2,4294967296,,scalar exp2f,libm,,reference,5.49789,781202842.545,0x0014bef4
-m5,neon,fp32,4,accuracy_exp2,4294967296,,exp2_avx512,daie,,safe,9.779563,439177834.02,0x3da3fa3d
-m5,neon,fp32,4,accuracy_exp2,4294967296,,exp2_avx512_unsafe,daie,,unsafe,4.457686,963497046.674,0xd484d9e4
-m5,neon,fp32,4,accuracy_log2,4294967296,,scalar log2f,libm,,reference,6.358565,675461726.978,0xee398fba
-m5,neon,fp32,4,accuracy_log2,4294967296,,log2_avx512,daie,,safe,7.747482,554369444.937,0x6f92c147
-m5,neon,fp32,4,accuracy_log2,4294967296,,log2_avx512_unsafe,daie,,unsafe,4.440726,967176830.095,0x1f28f3af
-sami,neon,fp32,4,accuracy_inv,4294967296,,scalar 1.0f / x,libm,,reference,16.399968,261888759.88,0xa18b3600
-sami,neon,fp32,4,accuracy_inv,4294967296,,inv_avx512,daie,,safe,67.816395,63332285.93,0xe9ce7a2c
-sami,neon,fp32,4,accuracy_inv,4294967296,,inv_avx512_unsafe,daie,,unsafe,32.724567,131245961.483,0x1cd07461
-sami,neon,fp32,4,accuracy_exp2,4294967296,,scalar exp2f,libm,,reference,41.335704,103904539.261,0x6d420ce0
-sami,neon,fp32,4,accuracy_exp2,4294967296,,exp2_avx512,daie,,safe,91.861946,46754586.243,0x3da3fa3d
-sami,neon,fp32,4,accuracy_exp2,4294967296,,exp2_avx512_unsafe,daie,,unsafe,26.726834,160698693.673,0xd484d9e4
-sami,neon,fp32,4,accuracy_log2,4294967296,,scalar log2f,libm,,reference,40.159022,106949000.842,0x12909dd0
-sami,neon,fp32,4,accuracy_log2,4294967296,,log2_avx512,daie,,safe,90.297725,47564512.99,0x11bf4832
-sami,neon,fp32,4,accuracy_log2,4294967296,,log2_avx512_unsafe,daie,,unsafe,40.043148,107258481.935,0x13d4a1b6
-m5,neon,bf16,4,accuracy_inv,65536,,inv_neon_bf16_unsafe,daie,,unsafe,8.7e-05,753287356.322,0xb76b7d96
-m5,neon,bf16,4,accuracy_exp2,65536,,exp2_neon_bf16_unsafe,daie,,unsafe,9.5e-05,689852631.579,0xe493abac
-m5,neon,bf16,4,accuracy_log2,65536,,log2_neon_bf16_unsafe,daie,,unsafe,9.6e-05,682666666.667,0xd56d663c
-m5,neon,bf16,4,softmax,1048576,200.0,DAIE exp_neon_bf16_unsafe,daie,,unsafe,0.437531,479315065.675,2.000000e+02
-m5,neon,bf16,4,entropy,1048576,1000.0,DAIE log2_neon_bf16_unsafe,daie,,unsafe,1.172964,893954119.649,1.972145e+04
-m5,neon,bf16,4,softmax,1048576,200.0,scalar expf rounded to bf16,libm,,reference,0.605033,346617787.79,2.000000e+02
-m5,neon,bf16,4,softmax,1048576,200.0,DAIE exp_neon_bf16,daie,,safe,1.015524,206509348.868,2.000000e+02
-m5,neon,bf16,4,entropy,1048576,1000.0,scalar log2f rounded to bf16,libm,,reference,2.796263,374991908.844,1.972064e+04
-m5,neon,bf16,4,entropy,1048576,1000.0,DAIE log2_neon_bf16,daie,,safe,2.001939,523780195.101,1.972145e+04
-m5,neon,bf16,4,accuracy_inv,65536,,scalar 1.0f / x rounded to bf16,libm,,reference,0.000139,471482014.388,0xa1895efc
-m5,neon,bf16,4,accuracy_inv,65536,,inv_neon_bf16,daie,,safe,0.000269,243628252.788,0x3d713d87
-m5,neon,bf16,4,accuracy_exp2,65536,,scalar exp2f rounded to bf16,libm,,reference,0.000233,281270386.266,0xdbd3be4b
-m5,neon,bf16,4,accuracy_exp2,65536,,exp2_neon_bf16,daie,,safe,0.000406,161418719.212,0xaae26215
-m5,neon,bf16,4,accuracy_log2,65536,,scalar log2f rounded to bf16,libm,,reference,0.000266,246375939.85,0xed71cff6
-m5,neon,bf16,4,accuracy_log2,65536,,log2_neon_bf16,daie,,safe,0.000218,300623853.211,0xde5f4746
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+mcswl067,neon,fp32,4,accuracy,inv,scalar 1.0f/x,libm,reference,4294967296,1073741824,4.054506,264826793.696,1059307174.783,0xa18b3600
+mcswl067,neon,fp32,4,accuracy,inv,inv_avx512,daie,safe,4294967296,1073741824,5.140961,208860138.017,835440552.068,0x8a336d82
+mcswl067,neon,fp32,4,accuracy,inv,inv_avx512_unsafe,daie,unsafe,4294967296,1073741824,4.219221,254488168.314,1017952673.254,0x1cd07461
+mcswl067,neon,fp32,4,accuracy,exp2,scalar exp2f,libm,reference,4294967296,1073741824,5.401500,198785860.224,795143440.896,0x0014bef4
+mcswl067,neon,fp32,4,accuracy,exp2,exp2_avx512,daie,safe,4294967296,1073741824,8.269043,129850797.003,519403188.011,0x9a532d9a
+mcswl067,neon,fp32,4,accuracy,exp2,exp2_avx512_unsafe,daie,unsafe,4294967296,1073741824,4.506067,238288029.006,953152116.025,0xd484d9e4
+mcswl067,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u35advsimd,sleef,u35,4294967296,1073741824,4.420655,242892020.300,971568081.201,0x6a0c5017
+mcswl067,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u10advsimd,sleef,u10,4294967296,1073741824,4.402898,243871610.017,975486440.067,0x6a0c5017
+mcswl067,neon,fp32,4,accuracy,log2,scalar log2f,libm,reference,4294967296,1073741824,6.340645,169342681.068,677370724.272,0xee398fba
+mcswl067,neon,fp32,4,accuracy,log2,log2_avx512,daie,safe,4294967296,1073741824,7.261661,147864493.261,591457973.045,0x6f92c147
+mcswl067,neon,fp32,4,accuracy,log2,log2_avx512_unsafe,daie,unsafe,4294967296,1073741824,4.416193,243137431.720,972549726.880,0x1f28f3af
+mcswl067,neon,fp32,4,accuracy,log2,Sleef_log2f4_u35advsimd,sleef,u35,4294967296,1073741824,4.294928,250002287.349,1000009149.397,0x28cea591
+mcswl067,neon,fp32,4,accuracy,log2,Sleef_log2f4_u10advsimd,sleef,u10,4294967296,1073741824,5.395483,199007544.644,796030178.577,0x8c032188

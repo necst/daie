@@ -1,0 +1,7 @@
+machine,isa,precision,vector_lanes,function,reference,implementation,library,variant,total_values,finite_pairs,exact_bit_matches,exact_value_matches,class_mismatches,finite_unequal,finite_sign_mismatches,nan_payload_mismatches,zero_sign_mismatches,inf_sign_mismatches,mean_ulp_finite,max_ulp,mean_bf16_ulp_finite,max_bf16_ulp,worst_input_bits,worst_candidate_bits,worst_reference_bits
+mcswl067,neon,fp32,4,inv,scalar 1.0f/x,inv_avx512,daie,safe,4294967296,4273995774,2966652001,2966652000,0,1311538082,0,16777213,0,0,0.306865,1,0.000005,1,0x0020016b,0x7f7ff4a8,0x7f7ff4a9
+mcswl067,neon,fp32,4,inv,scalar 1.0f/x,inv_avx512_unsafe,daie,unsafe,4294967296,4257218558,2939072194,2939072194,37748738,1318146364,0,0,0,0,11561.325863,11744044,0.176412,179,0x00200001,0x7ecccccc,0x7f7ffff8
+mcswl067,neon,fp32,4,exp2,scalar exp2f,exp2_avx512,daie,safe,4294967296,2249588736,4274840095,4266451487,0,11738595,0,8388606,0,0,0.005218,1,0.000000,1,0x33b8aa30,0x3f800000,0x3f800001
+mcswl067,neon,fp32,4,exp2,scalar exp2f,exp2_avx512_unsafe,daie,unsafe,4294967296,2247884801,3071305222,3054790152,1211969110,11692964,0,0,0,0,0.005202,1,0.000000,1,0x33b8aa30,0x3f800000,0x3f800001
+mcswl067,neon,fp32,4,exp2,scalar exp2f,Sleef_exp2f4_u35advsimd,sleef,u35,4294967296,2249588736,4282923457,4266146243,0,12043839,0,0,0,0,0.005354,1,0.000000,1,0x33b8aa30,0x3f800000,0x3f800001
+mcswl067,neon,fp32,4,exp2,scalar exp2f,Sleef_exp2f4_u10advsimd,sleef,u10,4294967296,2249588736,4282923457,4266146243,0,12043839,0,0,0,0,0.005354,1,0.000000,1,0x33b8aa30,0x3f800000,0x3f800001

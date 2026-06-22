@@ -1,3 +1,20 @@
+/*
+ * entropy_test.c
+ *
+ * Single-invocation Shannon-entropy accuracy + throughput harness.
+ *
+ * Reference: H = -sum_i p_i * log2(p_i) computed with scalar libm log2f
+ * (rounded to bf16 in bf16 builds) in fp64 accumulation.
+ *
+ * Candidates: DAIE log2 (safe + unsafe) and SLEEF log2 (u35, u10) when
+ * available at the active vector width.
+ *
+ * Output: results/softmax_entropy.csv with workload=entropy.
+ *
+ * CLI: entropy_test --csv softmax_entropy.csv [--size N] [--trials N]
+ *      [--max-count N] [--seed S] [--machine NAME]
+ */
+
 #include <errno.h>
 #include <inttypes.h>
 #include <math.h>
@@ -6,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "DAIE.h"
 
@@ -14,157 +32,154 @@
 #endif
 
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
-#define MAX_DAIE_VARIANTS 2
-#define MAX_REFERENCES 2
 
 #if !defined(DAIE_PRECISION_NAME)
 #define DAIE_PRECISION_NAME "fp32"
 #endif
 
+#if defined(DAIE_VECTOR_SIZE) && DAIE_VECTOR_SIZE == 4u
+#define DAIE_ISA_NAME "neon"
+#else
+#define DAIE_ISA_NAME "avx512"
+#endif
+
 typedef __m512 (*log2_impl_t)(__m512);
-
-typedef enum {
-    VARIANT_SAFE = 0,
-    VARIANT_UNSAFE = 1,
-    VARIANT_BOTH = 2,
-} impl_variant_t;
-
-typedef struct {
-    uint64_t trials;
-    uint64_t exact_matches;
-    uint64_t finite_pairs;
-    double abs_err_sum;
-    double rel_err_sum;
-    double max_abs_err;
-    double max_rel_err;
-    uint64_t ulp_sum;
-    uint32_t max_ulp;
-    uint32_t worst_seed;
-    float worst_daie;
-    float worst_sleef;
-} stats_t;
 
 typedef struct {
     const char *name;
-    uint64_t trials;
-    uint64_t elements;
-    double elapsed_s;
+    const char *library;
+    const char *variant;
+    log2_impl_t impl;
+} candidate_t;
+
+typedef struct {
+    uint64_t trial_pairs;
+    uint64_t exact_bit_matches;
+    uint64_t finite_pairs;
+    long double abs_err_sum;
+    long double rel_err_sum;
+    double max_abs_err;
+    double max_rel_err;
+    long double ulp_sum;
+    uint32_t max_ulp;
+} stats_t;
+
+typedef struct {
+    double seconds;
     double checksum;
-} throughput_t;
+} timing_t;
+
+/* ------------------------------------------------------------------ */
+/* helpers                                                              */
+/* ------------------------------------------------------------------ */
 
 static inline uint32_t float_to_bits(float v) {
-    uint32_t b;
-    memcpy(&b, &v, sizeof(b));
-    return b;
+    uint32_t b; memcpy(&b, &v, sizeof(b)); return b;
 }
-
+static inline float bits_to_float(uint32_t b) {
+    float v; memcpy(&v, &b, sizeof(v)); return v;
+}
+static inline uint32_t round_fp32_to_bf16_bits(uint32_t bits) {
+    uint32_t exp = bits & 0x7F800000u;
+    if (exp == 0x7F800000u) {
+        uint32_t mant = bits & 0x007FFFFFu;
+        if (mant != 0) return (bits & 0xFFFF0000u) | 0x00400000u;
+        return bits & 0xFFFF0000u;
+    }
+    uint32_t rounding_bias = 0x7FFFu + ((bits >> 16) & 1u);
+    return (bits + rounding_bias) & 0xFFFF0000u;
+}
+#if defined(DAIE_PRECISION_BF16)
+static inline float round_fp32_to_bf16(float v) {
+    return bits_to_float(round_fp32_to_bf16_bits(float_to_bits(v)));
+}
+#endif
 static inline uint32_t float_to_ordered_uint(float value) {
     uint32_t bits = float_to_bits(value);
     return (bits & 0x80000000u) ? ~bits : (bits ^ 0x80000000u);
 }
-
-static inline uint32_t ulp_diff(float a, float b) {
+static inline uint32_t ulp_diff_u32(float a, float b) {
     uint32_t oa = float_to_ordered_uint(a);
     uint32_t ob = float_to_ordered_uint(b);
     return (oa >= ob) ? (oa - ob) : (ob - oa);
 }
-
-static __m512 daie_log2_safe(__m512 x) { return log2_avx512(x); }
-static __m512 daie_log2_unsafe(__m512 x) { return log2_avx512_unsafe(x); }
-static __m512 reference_log2_u35(__m512 x) {
-#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
-    return Sleef_log2f16_u35avx512f(x);
-#elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u
-    return Sleef_log2f4_u35advsimd(x);
-#else
-    float in[VECTOR_SIZE];
-    float out[VECTOR_SIZE];
-    _mm512_storeu_ps(in, x);
-    for (unsigned i = 0; i < VECTOR_SIZE; ++i) {
-        out[i] = log2f(in[i]);
-    }
-    return _mm512_loadu_ps(out);
-#endif
+static double elapsed_seconds(const struct timespec *a,
+                              const struct timespec *b) {
+    return (double)(b->tv_sec - a->tv_sec) +
+           (double)(b->tv_nsec - a->tv_nsec) / 1e9;
 }
 
-static __m512 reference_log2_u10(__m512 x) {
-#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
-    return Sleef_log2f16_u10avx512f(x);
-#elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u
-    return Sleef_log2f4_u10advsimd(x);
-#else
-    return reference_log2_u35(x);
-#endif
-}
+/* ------------------------------------------------------------------ */
+/* log2 implementations                                                 */
+/* ------------------------------------------------------------------ */
 
-static const char *variant_name(impl_variant_t v) {
-    switch (v) {
-    case VARIANT_SAFE: return "safe";
-    case VARIANT_UNSAFE: return "unsafe";
-    case VARIANT_BOTH: return "both";
-    }
-    return "unknown";
-}
-
-static const char *daie_label(impl_variant_t v) {
 #if defined(DAIE_PRECISION_BF16)
-    return v == VARIANT_SAFE ? "entropy[DAIE log2_neon_bf16]"
-                             : "entropy[DAIE log2_neon_bf16_unsafe]";
+#define DAIE_LOG2_SAFE   log2_neon_bf16
+#define DAIE_LOG2_UNSAFE log2_neon_bf16_unsafe
+#define DAIE_LOG2_SAFE_NAME   "log2_neon_bf16"
+#define DAIE_LOG2_UNSAFE_NAME "log2_neon_bf16_unsafe"
+#define REF_LOG2_NAME "scalar log2f rounded to bf16"
 #else
-    return v == VARIANT_SAFE ? "entropy[DAIE log2_avx512]"
-                             : "entropy[DAIE log2_avx512_unsafe]";
+#define DAIE_LOG2_SAFE   log2_avx512
+#define DAIE_LOG2_UNSAFE log2_avx512_unsafe
+#define DAIE_LOG2_SAFE_NAME   "log2_avx512"
+#define DAIE_LOG2_UNSAFE_NAME "log2_avx512_unsafe"
+#define REF_LOG2_NAME "scalar log2f"
 #endif
-}
 
-static int reference_count(void) {
-#if defined(DAIE_ENABLE_SLEEF) && !defined(DAIE_PRECISION_BF16)
-    return 2;
-#else
-    return 1;
-#endif
-}
+static __m512 daie_log2_safe(__m512 x)   { return DAIE_LOG2_SAFE(x); }
+static __m512 daie_log2_unsafe(__m512 x) { return DAIE_LOG2_UNSAFE(x); }
 
-static log2_impl_t reference_impl(int reference) {
-    return reference == 0 ? reference_log2_u35 : reference_log2_u10;
-}
-
-static const char *reference_label(int reference) {
+static inline float ref_log2_scalar(float x) {
+    float y = log2f(x);
 #if defined(DAIE_PRECISION_BF16)
-    (void)reference;
-    return "entropy[scalar log2f rounded to bf16]";
-#else
-#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
-    return reference == 0 ? "entropy[Sleef_log2f16_u35avx512f]"
-                          : "entropy[Sleef_log2f16_u10avx512f]";
-#elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u
-    return reference == 0 ? "entropy[Sleef_log2f4_u35advsimd]"
-                          : "entropy[Sleef_log2f4_u10advsimd]";
-#else
-    (void)reference;
-    return "entropy[scalar log2f baseline]";
+    y = round_fp32_to_bf16(y);
 #endif
-#endif
+    return y;
+}
+static __m512 ref_log2_vec(__m512 x) {
+    float buf[VECTOR_SIZE];
+    _mm512_storeu_ps(buf, x);
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) buf[i] = ref_log2_scalar(buf[i]);
+    return _mm512_loadu_ps(buf);
 }
 
-static log2_impl_t daie_log2_impl(impl_variant_t v) {
-    return v == VARIANT_SAFE ? daie_log2_safe : daie_log2_unsafe;
+#if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u && !defined(DAIE_PRECISION_BF16)
+static __m512 sleef_log2_u35(__m512 x) { return Sleef_log2f16_u35avx512f(x); }
+static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f16_u10avx512f(x); }
+#define DAIE_HAS_SLEEF 1
+#define SLEEF_LOG2_U35_NAME "Sleef_log2f16_u35avx512f"
+#define SLEEF_LOG2_U10_NAME "Sleef_log2f16_u10avx512f"
+#elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u && !defined(DAIE_PRECISION_BF16)
+static __m512 sleef_log2_u35(__m512 x) { return Sleef_log2f4_u35advsimd(x); }
+static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f4_u10advsimd(x); }
+#define DAIE_HAS_SLEEF 1
+#define SLEEF_LOG2_U35_NAME "Sleef_log2f4_u35advsimd"
+#define SLEEF_LOG2_U10_NAME "Sleef_log2f4_u10advsimd"
+#endif
+
+static int build_candidates(candidate_t *out) {
+    int n = 0;
+    out[n++] = (candidate_t){REF_LOG2_NAME,        "libm",  "reference", ref_log2_vec};
+    out[n++] = (candidate_t){DAIE_LOG2_SAFE_NAME,  "daie",  "safe",      daie_log2_safe};
+    out[n++] = (candidate_t){DAIE_LOG2_UNSAFE_NAME,"daie",  "unsafe",    daie_log2_unsafe};
+#if defined(DAIE_HAS_SLEEF)
+    out[n++] = (candidate_t){SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35};
+    out[n++] = (candidate_t){SLEEF_LOG2_U10_NAME, "sleef", "u10", sleef_log2_u10};
+#endif
+    return n;
 }
 
-/*
- * Vectorized Shannon entropy H = -sum_i p_i * log2(p_i).
- *
- * Probabilities below `floor_prob` (and zero counts) are dropped from the
- * sum so that the chosen log2 implementation never sees an input outside
- * [floor_prob, 1.0]. Reductions and tail handling are done in scalar to
- * keep the code portable across the AVX-512 and NEON shim layers.
- */
+/* ------------------------------------------------------------------ */
+/* Entropy                                                              */
+/* ------------------------------------------------------------------ */
+
 static float entropy_vec(const uint32_t *histogram,
                          int histo_len,
                          uint32_t img_size,
                          log2_impl_t log2_impl) {
     const float inv_img_size = 1.0f / (float)img_size;
     double acc = 0.0;
-
     float p_buf[VECTOR_SIZE] __attribute__((aligned(64)));
     float log_buf[VECTOR_SIZE] __attribute__((aligned(64)));
 
@@ -172,324 +187,226 @@ static float entropy_vec(const uint32_t *histogram,
     while (i < histo_len) {
         int chunk = histo_len - i;
         if (chunk > (int)VECTOR_SIZE) chunk = (int)VECTOR_SIZE;
-
         for (int k = 0; k < chunk; ++k) {
             uint32_t c = histogram[i + k];
             p_buf[k] = (c == 0u) ? 1.0f : ((float)c * inv_img_size);
         }
-        for (int k = chunk; k < (int)VECTOR_SIZE; ++k) {
-            p_buf[k] = 1.0f; /* log2(1)=0, contributes nothing */
-        }
-
+        for (int k = chunk; k < (int)VECTOR_SIZE; ++k) p_buf[k] = 1.0f;
         __m512 vp = _mm512_loadu_ps(p_buf);
         __m512 vlog = log2_impl(vp);
         _mm512_storeu_ps(log_buf, vlog);
-
         for (int k = 0; k < chunk; ++k) {
             uint32_t c = histogram[i + k];
             if (c == 0u) continue;
             acc -= (double)p_buf[k] * (double)log_buf[k];
         }
-
         i += chunk;
     }
-
     return (float)acc;
 }
 
+/* ------------------------------------------------------------------ */
+/* RNG / fill                                                           */
+/* ------------------------------------------------------------------ */
+
 static uint32_t xorshift32(uint32_t *state) {
     uint32_t x = *state;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     *state = x ? x : 0x12345678u;
     return *state;
 }
-
-static void fill_histogram(uint32_t *histogram,
-                           int histo_len,
-                           uint32_t max_count,
-                           uint32_t *rng_state,
-                           uint64_t *out_img_size) {
+static void fill_histogram(uint32_t *histo, int n, uint32_t max_count,
+                           uint32_t *rng, uint64_t *out_total) {
     uint64_t total = 0;
-    for (int i = 0; i < histo_len; ++i) {
-        uint32_t r = xorshift32(rng_state);
+    for (int i = 0; i < n; ++i) {
+        uint32_t r = xorshift32(rng);
         uint32_t c = (max_count == 0) ? 0u : (r % (max_count + 1u));
-        histogram[i] = c;
-        total += c;
+        histo[i] = c; total += c;
     }
-    if (total == 0) {
-        histogram[0] = 1;
-        total = 1;
-    }
-    *out_img_size = total;
+    if (total == 0) { histo[0] = 1; total = 1; }
+    *out_total = total;
 }
 
-static double elapsed_seconds(const struct timespec *a,
-                              const struct timespec *b) {
-    return (double)(b->tv_sec - a->tv_sec) +
-           (double)(b->tv_nsec - a->tv_nsec) / 1e9;
+/* ------------------------------------------------------------------ */
+/* CSV / passes                                                         */
+/* ------------------------------------------------------------------ */
+
+static const char *resolve_machine(const char *override) {
+    static char buf[256];
+    if (override && *override) return override;
+    const char *env = getenv("DAIE_MACHINE");
+    if (env && *env) { snprintf(buf, sizeof(buf), "%s", env); return buf; }
+    if (gethostname(buf, sizeof(buf)) != 0) { snprintf(buf, sizeof(buf), "%s", "unknown"); return buf; }
+    buf[sizeof(buf) - 1] = '\0';
+    for (char *p = buf; *p; ++p) if (*p == '.') { *p = '\0'; break; }
+    return buf;
 }
 
-static void update_stats(stats_t *s,
-                         uint32_t trial_seed,
-                         float daie_value,
-                         float reference_value) {
-    s->trials++;
-    if (float_to_bits(daie_value) == float_to_bits(reference_value)) {
-        s->exact_matches++;
+static const char *ENT_HEADER =
+    "machine,isa,precision,vector_lanes,workload,vector_size,trials,seed,"
+    "implementation,library,variant,seconds,throughput_elements_per_s,"
+    "trial_pairs,exact_bit_matches,finite_pairs,"
+    "mean_abs_err,max_abs_err,mean_rel_err,max_rel_err,mean_ulp,max_ulp,"
+    "checksum";
+
+static int csv_open_or_create(const char *path, const char *header) {
+    FILE *probe = fopen(path, "r");
+    int needs_header = (probe == NULL);
+    if (probe) { int c = fgetc(probe); if (c == EOF) needs_header = 1; fclose(probe); }
+    FILE *out = fopen(path, "a");
+    if (!out) {
+        fprintf(stderr, "ERROR: cannot open %s for append: %s\n", path, strerror(errno));
+        return -1;
     }
-    if (!isfinite(daie_value) || !isfinite(reference_value)) {
-        return;
+    if (needs_header) fprintf(out, "%s\n", header);
+    fclose(out);
+    return 0;
+}
+
+static timing_t bench_entropy(log2_impl_t impl,
+                              const uint32_t *histos,
+                              const uint64_t *totals,
+                              int n, uint64_t trials) {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    double checksum = 0.0;
+    for (uint64_t i = 0; i < trials; ++i) {
+        float h = entropy_vec(histos + i * n, n, (uint32_t)totals[i], impl);
+        checksum += (double)h;
     }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    timing_t t = { elapsed_seconds(&t0, &t1), checksum };
+    return t;
+}
+
+static void update_scalar_pair(stats_t *s, float cand, float ref) {
+    s->trial_pairs++;
+    if (float_to_bits(cand) == float_to_bits(ref)) s->exact_bit_matches++;
+    if (!isfinite(cand) || !isfinite(ref)) return;
     s->finite_pairs++;
-    double abs_err = fabs((double)daie_value - (double)reference_value);
-    double denom = fabs((double)reference_value);
+    double abs_err = fabs((double)cand - (double)ref);
+    double denom = fabs((double)ref);
     double rel_err = denom > 0.0 ? abs_err / denom : 0.0;
     s->abs_err_sum += abs_err;
     s->rel_err_sum += rel_err;
     if (abs_err > s->max_abs_err) s->max_abs_err = abs_err;
     if (rel_err > s->max_rel_err) s->max_rel_err = rel_err;
-
-    uint32_t ulp = ulp_diff(daie_value, reference_value);
-    s->ulp_sum += ulp;
-    if (ulp > s->max_ulp) {
-        s->max_ulp = ulp;
-        s->worst_seed = trial_seed;
-        s->worst_daie = daie_value;
-        s->worst_sleef = reference_value;
-    }
+    uint32_t ulp = ulp_diff_u32(cand, ref);
+    s->ulp_sum += (long double)ulp;
+    if (ulp > s->max_ulp) s->max_ulp = ulp;
 }
 
-static void print_stats(const char *label,
-                        const char *reference,
-                        const stats_t *s) {
-    printf("=== Accuracy: %s vs %s ===\n", label, reference);
-    printf("%-30s %" PRIu64 "\n", "Trials:", s->trials);
-    printf("%-30s %" PRIu64 "\n", "Exact bit matches:", s->exact_matches);
-    printf("%-30s %" PRIu64 "\n", "Finite pairs:", s->finite_pairs);
-    double mean_abs = s->finite_pairs ? s->abs_err_sum / (double)s->finite_pairs : 0.0;
-    double mean_rel = s->finite_pairs ? s->rel_err_sum / (double)s->finite_pairs : 0.0;
-    double mean_ulp = s->finite_pairs ? (double)s->ulp_sum / (double)s->finite_pairs : 0.0;
-    printf("%-30s %.6e\n", "Mean abs err:", mean_abs);
-    printf("%-30s %.6e\n", "Max abs err:", s->max_abs_err);
-    printf("%-30s %.6e\n", "Mean rel err:", mean_rel);
-    printf("%-30s %.6e\n", "Max rel err:", s->max_rel_err);
-    printf("%-30s %.6f\n", "Mean ULP:", mean_ulp);
-    printf("%-30s %" PRIu32 "\n", "Max ULP:", s->max_ulp);
-    if (s->max_ulp > 0) {
-        printf("Worst case (seed=0x%08" PRIx32 "):\n", s->worst_seed);
-        printf("  daie      = % .9e\n", s->worst_daie);
-        printf("  reference = % .9e\n", s->worst_sleef);
-    }
-    printf("\n");
-}
-
-static void print_throughput(const throughput_t *t, int count) {
-    printf("=== Throughput ===\n");
-    printf("%-40s %12s %16s %16s %14s\n",
-           "implementation", "seconds", "trials/s", "elements/s", "checksum");
-    for (int i = 0; i < count; ++i) {
-        double tps = t[i].elapsed_s > 0.0 ? (double)t[i].trials / t[i].elapsed_s : 0.0;
-        double eps = t[i].elapsed_s > 0.0 ? (double)t[i].elements / t[i].elapsed_s : 0.0;
-        printf("%-40s %12.6f %16.3f %16.3f %14.6e\n",
-               t[i].name, t[i].elapsed_s, tps, eps, t[i].checksum);
-    }
-    printf("\n");
-}
-
-static void benchmark_impl(const char *name,
-                           log2_impl_t impl,
-                           const uint32_t *histograms,
-                           const uint64_t *img_sizes,
-                           int histo_len,
-                           uint64_t trials,
-                           throughput_t *out) {
-    struct timespec t0, t1;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
-    double checksum = 0.0;
-    for (uint64_t i = 0; i < trials; ++i) {
-        float e = entropy_vec(histograms + i * (uint64_t)histo_len, histo_len,
-                              (uint32_t)img_sizes[i], impl);
-        checksum += (double)e;
-    }
-    clock_gettime(CLOCK_MONOTONIC, &t1);
-    out->name = name;
-    out->trials = trials;
-    out->elements = trials * (uint64_t)histo_len;
-    out->elapsed_s = elapsed_seconds(&t0, &t1);
-    out->checksum = checksum;
-}
-
-static int parse_variant(const char *name, impl_variant_t *out) {
-    if (strcmp(name, "safe") == 0 || strcmp(name, "checked") == 0) {
-        *out = VARIANT_SAFE; return 1;
-    }
-    if (strcmp(name, "unsafe") == 0 || strcmp(name, "fast") == 0) {
-        *out = VARIANT_UNSAFE; return 1;
-    }
-    if (strcmp(name, "both") == 0) {
-        *out = VARIANT_BOTH; return 1;
-    }
-    return 0;
+static void append_row(const char *path, const char *machine,
+                       int vector_size, uint64_t trials, uint32_t seed,
+                       const candidate_t *cand,
+                       const timing_t *tm, const stats_t *s) {
+    FILE *out = fopen(path, "a");
+    if (!out) return;
+    double tput = tm->seconds > 0.0
+        ? ((double)trials * (double)vector_size) / tm->seconds : 0.0;
+    double mean_abs = s->finite_pairs ? (double)(s->abs_err_sum / (long double)s->finite_pairs) : 0.0;
+    double mean_rel = s->finite_pairs ? (double)(s->rel_err_sum / (long double)s->finite_pairs) : 0.0;
+    double mean_ulp = s->finite_pairs ? (double)(s->ulp_sum / (long double)s->finite_pairs) : 0.0;
+    fprintf(out,
+            "%s,%s,%s,%u,entropy,%d,%" PRIu64 ",0x%08" PRIx32 ","
+            "%s,%s,%s,%.6f,%.3f,"
+            "%" PRIu64 ",%" PRIu64 ",%" PRIu64 ","
+            "%.6e,%.6e,%.6e,%.6e,%.6f,%" PRIu32 ","
+            "%.6e\n",
+            machine, DAIE_ISA_NAME, DAIE_PRECISION_NAME, (unsigned)VECTOR_SIZE,
+            vector_size, trials, seed,
+            cand->name, cand->library, cand->variant,
+            tm->seconds, tput,
+            s->trial_pairs, s->exact_bit_matches, s->finite_pairs,
+            mean_abs, s->max_abs_err, mean_rel, s->max_rel_err, mean_ulp, s->max_ulp,
+            tm->checksum);
+    fclose(out);
 }
 
 static unsigned long long parse_ull(const char *s) {
-    errno = 0;
-    char *end = NULL;
+    errno = 0; char *end = NULL;
     unsigned long long v = strtoull(s, &end, 0);
-    if (errno != 0 || end == s || *end != '\0') {
-        fprintf(stderr, "Invalid integer: '%s'\n", s);
-        exit(2);
-    }
+    if (errno != 0 || end == s || *end != '\0') { fprintf(stderr, "Invalid: '%s'\n", s); exit(2); }
     return v;
 }
 
-static void print_usage(const char *argv0) {
+static void print_usage(const char *a0) {
     fprintf(stderr,
-            "Usage: %s [safe|unsafe|both] [options]\n"
-            "\n"
-            "Options:\n"
-            "  --size N            Histogram length (default 1024).\n"
-            "  --trials N          Number of random histograms (default 1000).\n"
-            "  --max-count N       Per-bin upper bound (default 4096).\n"
-            "  --seed S            32-bit RNG seed (default time-based).\n"
-            "\n"
-            "Compares vectorized Shannon entropy H = -sum p*log2(p) computed\n"
-            "with DAIE log2_avx512 (safe/unsafe) against the SLEEF u35 and u10\n"
-            "baselines when DAIE_ENABLE_SLEEF is set.\n",
-            argv0);
+            "Usage: %s [--csv softmax_entropy.csv] [--size N] [--trials N]\n"
+            "          [--max-count N] [--seed S] [--machine NAME]\n", a0);
 }
 
 int main(int argc, char **argv) {
-    impl_variant_t requested = VARIANT_BOTH;
-    int histo_len = 1024;
+    const char *csv_path = "results/softmax_entropy.csv";
+    const char *machine_override = NULL;
+    int n = 1024;
     uint64_t trials = 1000;
-    uint32_t max_count = 4096;
-    uint32_t seed = 0;
-    int seed_set = 0;
-    int argi = 1;
+    uint32_t max_count = 1024;
+    uint32_t seed = 0; int seed_set = 0;
 
-    if (argi < argc && argv[argi][0] != '-' && parse_variant(argv[argi], &requested)) {
-        argi++;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { print_usage(argv[0]); return 0; }
+        if (!strcmp(argv[i], "--csv") && i + 1 < argc) { csv_path = argv[++i]; continue; }
+        if (!strcmp(argv[i], "--machine") && i + 1 < argc) { machine_override = argv[++i]; continue; }
+        if (!strcmp(argv[i], "--size") && i + 1 < argc) { n = (int)parse_ull(argv[++i]); continue; }
+        if (!strcmp(argv[i], "--trials") && i + 1 < argc) { trials = parse_ull(argv[++i]); continue; }
+        if (!strcmp(argv[i], "--max-count") && i + 1 < argc) { max_count = (uint32_t)parse_ull(argv[++i]); continue; }
+        if (!strcmp(argv[i], "--seed") && i + 1 < argc) { seed = (uint32_t)parse_ull(argv[++i]); seed_set = 1; continue; }
+        fprintf(stderr, "Unknown arg: %s\n", argv[i]); print_usage(argv[0]); return 2;
     }
-
-    while (argi < argc) {
-        if (strcmp(argv[argi], "-h") == 0 || strcmp(argv[argi], "--help") == 0) {
-            print_usage(argv[0]);
-            return 0;
-        }
-        if (strcmp(argv[argi], "--size") == 0 && argi + 1 < argc) {
-            histo_len = (int)parse_ull(argv[argi + 1]);
-            argi += 2; continue;
-        }
-        if (strcmp(argv[argi], "--trials") == 0 && argi + 1 < argc) {
-            trials = parse_ull(argv[argi + 1]);
-            argi += 2; continue;
-        }
-        if (strcmp(argv[argi], "--max-count") == 0 && argi + 1 < argc) {
-            max_count = (uint32_t)parse_ull(argv[argi + 1]);
-            argi += 2; continue;
-        }
-        if (strcmp(argv[argi], "--seed") == 0 && argi + 1 < argc) {
-            seed = (uint32_t)parse_ull(argv[argi + 1]);
-            seed_set = 1;
-            argi += 2; continue;
-        }
-        fprintf(stderr, "Unknown option '%s'.\n", argv[argi]);
-        print_usage(argv[0]);
-        return 2;
-    }
-
-    if (histo_len <= 0) {
-        fprintf(stderr, "--size must be > 0\n");
-        return 2;
-    }
-    if (trials == 0) {
-        fprintf(stderr, "--trials must be > 0\n");
-        return 2;
-    }
+    if (n <= 0 || trials == 0) { fprintf(stderr, "Bad --size/--trials\n"); return 2; }
     if (!seed_set) {
         seed = (uint32_t)time(NULL) ^ (uint32_t)(uintptr_t)&seed;
         if (seed == 0) seed = 0xC0FFEEu;
     }
 
-    impl_variant_t variants[2];
-    int variant_count = 0;
-    if (requested == VARIANT_BOTH) {
-        variants[variant_count++] = VARIANT_SAFE;
-        variants[variant_count++] = VARIANT_UNSAFE;
-    } else {
-        variants[variant_count++] = requested;
-    }
+    const char *machine = resolve_machine(machine_override);
+    if (csv_open_or_create(csv_path, ENT_HEADER) != 0) return 1;
 
-    uint32_t *histograms = (uint32_t *)malloc((size_t)histo_len * trials * sizeof(uint32_t));
-    uint64_t *img_sizes = (uint64_t *)malloc(trials * sizeof(uint64_t));
-    uint32_t *trial_seeds = (uint32_t *)malloc(trials * sizeof(uint32_t));
-    if (!histograms || !img_sizes || !trial_seeds) {
-        fprintf(stderr, "Out of memory.\n");
-        return 1;
-    }
+    candidate_t cands[8];
+    int nc = build_candidates(cands);
 
+    uint32_t *histos = malloc((size_t)n * trials * sizeof(uint32_t));
+    uint64_t *totals = malloc(trials * sizeof(uint64_t));
+    if (!histos || !totals) { fprintf(stderr, "OOM\n"); return 1; }
     uint32_t rng = seed;
     for (uint64_t i = 0; i < trials; ++i) {
-        trial_seeds[i] = rng;
-        fill_histogram(histograms + i * (uint64_t)histo_len, histo_len, max_count,
-                       &rng, &img_sizes[i]);
+        fill_histogram(histos + i * n, n, max_count, &rng, &totals[i]);
     }
 
-    printf("Operation: vectorized Shannon entropy\n");
-    printf("Histogram length: %d\n", histo_len);
-    printf("Trials: %" PRIu64 "\n", trials);
-    printf("Max bin count: %" PRIu32 "\n", max_count);
-    printf("Seed: 0x%08" PRIx32 "\n", seed);
-    printf("Variant: %s\n", variant_name(requested));
-    printf("Precision: %s\n", DAIE_PRECISION_NAME);
-    printf("Vector lanes: %u\n\n", (unsigned)VECTOR_SIZE);
+    fprintf(stderr,
+            "[entropy_test] machine=%s isa=%s precision=%s lanes=%u size=%d trials=%" PRIu64 " seed=0x%08x\n",
+            machine, DAIE_ISA_NAME, DAIE_PRECISION_NAME, (unsigned)VECTOR_SIZE,
+            n, trials, seed);
 
-    int references = reference_count();
-    throughput_t throughputs[MAX_DAIE_VARIANTS + MAX_REFERENCES];
-    int tput_count = 0;
-    for (int r = 0; r < references; ++r) {
-        benchmark_impl(reference_label(r), reference_impl(r), histograms,
-                       img_sizes, histo_len, trials, &throughputs[tput_count]);
-        tput_count++;
+    timing_t tims[8];
+    for (int c = 0; c < nc; ++c) {
+        tims[c] = bench_entropy(cands[c].impl, histos, totals, n, trials);
+        fprintf(stderr, "  %-40s %8.3fs %12.0f elem/s\n",
+                cands[c].name, tims[c].seconds,
+                ((double)trials * n) / tims[c].seconds);
     }
-    for (int v = 0; v < variant_count; ++v) {
-        benchmark_impl(daie_label(variants[v]), daie_log2_impl(variants[v]),
-                       histograms, img_sizes, histo_len, trials,
-                       &throughputs[tput_count]);
-        tput_count++;
-    }
-    print_throughput(throughputs, tput_count);
 
-    stats_t stats[MAX_DAIE_VARIANTS][MAX_REFERENCES];
-    memset(stats, 0, sizeof(stats));
-
+    /* Accuracy: per-trial scalar entropy vs reference. */
+    stats_t stats[8]; memset(stats, 0, sizeof(stats));
     for (uint64_t i = 0; i < trials; ++i) {
-        const uint32_t *h = histograms + i * (uint64_t)histo_len;
-        uint32_t img_size = (uint32_t)img_sizes[i];
-        for (int v = 0; v < variant_count; ++v) {
-            float daie_e = entropy_vec(h, histo_len, img_size,
-                                       daie_log2_impl(variants[v]));
-            for (int r = 0; r < references; ++r) {
-                float reference_e = entropy_vec(h, histo_len, img_size,
-                                                reference_impl(r));
-                update_stats(&stats[v][r], trial_seeds[i], daie_e,
-                             reference_e);
-            }
+        float ref_h = entropy_vec(histos + i * n, n, (uint32_t)totals[i], cands[0].impl);
+        for (int c = 1; c < nc; ++c) {
+            float cand_h = entropy_vec(histos + i * n, n, (uint32_t)totals[i], cands[c].impl);
+            update_scalar_pair(&stats[c], cand_h, ref_h);
         }
     }
 
-    for (int v = 0; v < variant_count; ++v) {
-        for (int r = 0; r < references; ++r) {
-            print_stats(daie_label(variants[v]), reference_label(r),
-                        &stats[v][r]);
-        }
+    append_row(csv_path, machine, n, trials, seed, &cands[0], &tims[0], &stats[0]);
+    for (int c = 1; c < nc; ++c) {
+        append_row(csv_path, machine, n, trials, seed, &cands[c], &tims[c], &stats[c]);
+        fprintf(stderr, "  acc %-40s max_ulp=%-6" PRIu32 " mean_ulp=%.4f max_abs=%.3e max_rel=%.3e\n",
+                cands[c].name, stats[c].max_ulp,
+                stats[c].finite_pairs ? (double)(stats[c].ulp_sum / (long double)stats[c].finite_pairs) : 0.0,
+                stats[c].max_abs_err, stats[c].max_rel_err);
     }
 
-    free(histograms);
-    free(img_sizes);
-    free(trial_seeds);
+    fprintf(stderr, "\nWrote: %s\n", csv_path);
+    free(histos); free(totals);
     return 0;
 }
