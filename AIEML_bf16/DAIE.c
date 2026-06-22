@@ -100,27 +100,6 @@ int_to_bfloat16(aie::vector<T, 32> x) {
     return acc.to_vector<bfloat16>();
 }
 
-inline aie::vector<bfloat16, 32>
-scale_down_2p8_to_bf16_bits(aie::vector<bfloat16, 32> x) {
-    auto xi = as_int16(x);
-    auto exp = get_exp_bits_i(xi);
-    auto mant = aie::bit_or(get_mant_i(xi),
-                            aie::broadcast<int16_t, 32>((int16_t)0x0080));
-
-    auto raw_abs = aie::downshift(mant, 8);
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 7), aie::eq(exp, (int16_t)2));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 6), aie::eq(exp, (int16_t)3));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 5), aie::eq(exp, (int16_t)4));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 4), aie::eq(exp, (int16_t)5));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 3), aie::eq(exp, (int16_t)6));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 2), aie::eq(exp, (int16_t)7));
-    raw_abs = aie::select(raw_abs, aie::downshift(mant, 1), aie::eq(exp, (int16_t)8));
-    raw_abs = aie::select(raw_abs, mant, aie::eq(exp, (int16_t)9));
-
-    auto raw = aie::bit_or(raw_abs, get_sign_i(xi));
-    return aie::vector_cast<bfloat16>(raw);
-}
-
 // ============================================================
 // FAST COMPARISONS (OPTIMIZED)
 // ============================================================
@@ -277,7 +256,7 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto result = inv_aie2_bf16_unsafe(x_adjusted);
     result = aie::select(
         result,
-        scale_down_2p8_to_bf16_bits(result),
+        aie::mul(result, (bfloat16)0.00390625f).to_vector<bfloat16>(),
         subnormal_output_mask);
     result = aie::select(
         result,
@@ -517,7 +496,7 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto result = exp2_aie2_bf16_unsafe(x_safe);
     result = aie::select(
         result,
-        scale_down_2p8_to_bf16_bits(result),
+        aie::mul(result, (bfloat16)0.00390625f).to_vector<bfloat16>(),
         subnormal_output_mask);
     result = aie::select(
         result,

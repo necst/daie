@@ -1,0 +1,31 @@
+Operation: vectorized stable softmax
+Vector length: 64
+Trials: 2
+Input range: [-8.000,  8.000]
+Seed: 0x00000001
+Variant: unsafe
+Precision: fp32
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+softmax[Sleef_expf4_u10advsimd]              0.000152        13157.895       842105.263   2.000000e+00
+softmax[DAIE exp_avx512_unsafe]              0.000000            0.000            0.000   2.000000e+00
+
+=== Accuracy: softmax[DAIE exp_avx512_unsafe] vs softmax[Sleef_expf4_u10advsimd] ===
+Element pairs:                 128
+Exact bit matches:             34
+Exact value matches:           34
+Finite pairs:                  128
+Mean abs err:                  3.791941e-10
+Max abs err:                   7.450581e-09
+Mean rel err:                  2.036841e-07
+Max rel err:                   8.912442e-07
+Mean ULP:                      2.375000
+Max ULP:                       13
+Max |sum(daie)-sum(sleef)|:    7.901612e-09
+Worst element (trial seed=0x00000001, idx=18):
+  input = -6.804150581e+00
+  daie  =  2.330134379e-07
+  sleef =  2.330132531e-07
+

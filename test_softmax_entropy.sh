@@ -13,7 +13,7 @@ mkdir -p "${BUILD_DIR}"
 
 print_usage() {
     cat <<EOF
-Usage: $0 <arm|avx512> <vector_size> [safe|unsafe|both] [softmax|entropy|both] [extra options]
+Usage: $0 <arm|avx512> [fp32|bf16] <vector_size> [safe|unsafe|both] [softmax|entropy|both] [extra options]
 
 Builds the softmax and entropy harnesses for the requested backend, then
 runs each one at the given vector size. The third argument selects which
@@ -21,6 +21,7 @@ log2/exp variant (DAIE safe, DAIE unsafe, or both) to compare against the
 SLEEF / libm baseline; default is "both".
 
 Defaults:
+  precision = fp32
   variant   = both
   workload  = both    (run softmax and entropy)
   trials    = 200 (softmax), 1000 (entropy)   -- override with --trials N
@@ -33,6 +34,7 @@ Extra options are forwarded verbatim to each harness, e.g.:
 
 Examples:
   $0 arm 1024
+  $0 arm bf16 1024 unsafe
   $0 avx512 4096 unsafe
   $0 arm 2048 both softmax --trials 500 --lo -16 --hi 16
   $0 avx512 8192 both entropy --trials 2000 --seed 0xC0FFEE
@@ -52,8 +54,25 @@ case "$1" in
 esac
 
 target="$1"
-vector_size="$2"
-shift 2
+shift
+
+precision="fp32"
+if [[ $# -gt 0 ]]; then
+    case "$1" in
+        fp32|bf16)
+            precision="$1"
+            shift
+            ;;
+    esac
+fi
+
+if [[ $# -lt 1 ]]; then
+    print_usage >&2
+    exit 2
+fi
+
+vector_size="$1"
+shift
 
 variant="both"
 if [[ $# -gt 0 && "$1" != --* ]]; then
@@ -115,55 +134,97 @@ resolve_sleef_prefix() {
 
 case "${target}" in
     arm)
-        CPU_DIR="${ROOT_DIR}/NEON_fp32"
-        SOFTMAX_BIN="${BUILD_DIR}/softmax_test_arm"
-        ENTROPY_BIN="${BUILD_DIR}/entropy_test_arm"
-        CFLAGS+=(-march=native)
+        case "${precision}" in
+            fp32)
+                CPU_DIR="${ROOT_DIR}/NEON_fp32"
+                CFLAGS+=(-march=native)
 
-        resolve_sleef_prefix
-        if [[ -z "${SLEEF_PREFIX}" ]]; then
-            echo "SLEEF not found. Set SLEEF_ROOT, install SLEEF in CONDA_PREFIX, or 'brew install sleef'." >&2
-            exit 1
+                resolve_sleef_prefix
+                if [[ -z "${SLEEF_PREFIX}" ]]; then
+                    echo "SLEEF not found. Set SLEEF_ROOT, install SLEEF in CONDA_PREFIX, or 'brew install sleef'." >&2
+                    exit 1
+                fi
+                CFLAGS+=(
+                    -DDAIE_ENABLE_SLEEF
+                    "-I${SLEEF_PREFIX}/include"
+                )
+                LDFLAGS=(
+                    "-L${SLEEF_PREFIX}/lib"
+                    -lsleef
+                    -lm
+                )
+                export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+                export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
+                ;;
+            bf16)
+                CPU_DIR="${ROOT_DIR}/NEON_bf16"
+                CFLAGS+=(
+                    -march=armv8.6-a+bf16
+                    -DDAIE_PRECISION_BF16
+                )
+                ;;
+            *)
+                echo "Unknown precision '${precision}'. Expected fp32 or bf16." >&2
+                print_usage >&2
+                exit 2
+                ;;
+        esac
+        SOFTMAX_BIN="${BUILD_DIR}/softmax_test_arm_${precision}"
+        ENTROPY_BIN="${BUILD_DIR}/entropy_test_arm_${precision}"
+        if [[ "${precision}" == "fp32" ]]; then
+            SOFTMAX_BIN="${BUILD_DIR}/softmax_test_arm"
+            ENTROPY_BIN="${BUILD_DIR}/entropy_test_arm"
         fi
-        CFLAGS+=(
-            -DDAIE_ENABLE_SLEEF
-            "-I${SLEEF_PREFIX}/include"
-        )
-        LDFLAGS=(
-            "-L${SLEEF_PREFIX}/lib"
-            -lsleef
-            -lm
-        )
-        export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-        export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
         ;;
     avx512)
-        CPU_DIR="${ROOT_DIR}/AVX512_fp32"
-        SOFTMAX_BIN="${BUILD_DIR}/softmax_test_avx512"
-        ENTROPY_BIN="${BUILD_DIR}/entropy_test_avx512"
+        case "${precision}" in
+            fp32)
+                CPU_DIR="${ROOT_DIR}/AVX512_fp32"
+                ;;
+            bf16)
+                CPU_DIR="${ROOT_DIR}/AVX512_bf16"
+                CFLAGS+=(
+                    -mavx512bf16
+                    -DDAIE_PRECISION_BF16
+                )
+                ;;
+            *)
+                echo "Unknown precision '${precision}'. Expected fp32 or bf16." >&2
+                print_usage >&2
+                exit 2
+                ;;
+        esac
+        SOFTMAX_BIN="${BUILD_DIR}/softmax_test_avx512_${precision}"
+        ENTROPY_BIN="${BUILD_DIR}/entropy_test_avx512_${precision}"
+        if [[ "${precision}" == "fp32" ]]; then
+            SOFTMAX_BIN="${BUILD_DIR}/softmax_test_avx512"
+            ENTROPY_BIN="${BUILD_DIR}/entropy_test_avx512"
+        fi
         CFLAGS+=(
             -march=native
             -mavx512f
             -mfma
         )
 
-        resolve_sleef_prefix
-        if [[ -z "${SLEEF_PREFIX}" ]]; then
-            echo "SLEEF not found. Set SLEEF_ROOT or install SLEEF in CONDA_PREFIX." >&2
-            exit 1
-        fi
+        if [[ "${precision}" == "fp32" ]]; then
+            resolve_sleef_prefix
+            if [[ -z "${SLEEF_PREFIX}" ]]; then
+                echo "SLEEF not found. Set SLEEF_ROOT or install SLEEF in CONDA_PREFIX." >&2
+                exit 1
+            fi
 
-        CFLAGS+=(
-            -DDAIE_ENABLE_SLEEF
-            "-I${SLEEF_PREFIX}/include"
-        )
-        LDFLAGS=(
-            "-L${SLEEF_PREFIX}/lib"
-            -lsleef
-            -lm
-        )
-        export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-        export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
+            CFLAGS+=(
+                -DDAIE_ENABLE_SLEEF
+                "-I${SLEEF_PREFIX}/include"
+            )
+            LDFLAGS=(
+                "-L${SLEEF_PREFIX}/lib"
+                -lsleef
+                -lm
+            )
+            export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+            export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
+        fi
         ;;
     *)
         echo "Unknown target '${target}'. Expected arm or avx512." >&2
@@ -174,6 +235,14 @@ esac
 
 if [[ ! -d "${CPU_DIR}" ]]; then
     echo "CPU implementation directory not found: ${CPU_DIR}" >&2
+    exit 1
+fi
+if [[ ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
+    if [[ "${target}" == "avx512" && "${precision}" == "bf16" ]]; then
+        echo "AVX512 BF16 placeholder exists, but ${CPU_DIR}/DAIE.c and ${CPU_DIR}/DAIE.h are not implemented yet." >&2
+    else
+        echo "CPU implementation files not found in ${CPU_DIR}" >&2
+    fi
     exit 1
 fi
 
@@ -195,7 +264,7 @@ run_harness() {
     local label="$1"
     local bin="$2"
     local log="${bin}_size${vector_size}_${variant}.out"
-    echo "=== Running ${label}: variant=${variant} size=${vector_size} ==="
+    echo "=== Running ${label}: precision=${precision} variant=${variant} size=${vector_size} ==="
     "${bin}" "${variant}" --size "${vector_size}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | tee "${log}"
     echo ""
 }
@@ -222,4 +291,4 @@ if [[ "${run_entropy}" -eq 1 ]]; then
     run_harness "entropy (${target}, log2 variant=${variant})" "${ENTROPY_BIN}"
 fi
 
-echo "Completed ${workload} test(s) on ${target} at vector_size=${vector_size}."
+echo "Completed ${workload} test(s) on ${target} precision=${precision} at vector_size=${vector_size}."

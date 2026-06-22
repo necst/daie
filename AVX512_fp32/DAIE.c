@@ -37,25 +37,6 @@ DAIE_ALWAYS_INLINE __m512 horner_avx512(__m512 z, const __m512 *c, int n) {
     return y;
 }
 
-DAIE_ALWAYS_INLINE __m512 scale_down_2p24_to_fp32_bits(__m512 x) {
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i hidden_bit = _mm512_set1_epi32(0x00800000u);
-    const __m512i sign_mask = _mm512_set1_epi32(0x80000000u);
-
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i exp = _mm512_srli_epi32(_mm512_and_si512(xi, exp_mask), 23);
-    __m512i mant = _mm512_or_si512(_mm512_and_si512(xi, mant_mask), hidden_bit);
-    __m512i shift = _mm512_sub_epi32(_mm512_set1_epi32(25), exp);
-    __m512i raw_abs = _mm512_srlv_epi32(mant, shift);
-    raw_abs = _mm512_mask_mov_epi32(raw_abs,
-                                    _mm512_cmpeq_epi32_mask(exp, _mm512_set1_epi32(25)),
-                                    mant);
-
-    __m512i raw = _mm512_or_si512(raw_abs, _mm512_and_si512(xi, sign_mask));
-    return _mm512_castsi512_ps(raw);
-}
-
 __m512 round_avx512(__m512 x) {
     return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
 }
@@ -245,10 +226,11 @@ __m512 inv_avx512(__m512 x) {
 
     __m512 result = inv_avx512_unsafe_impl(x_adjusted);
     if (subnormal_output_mask) {
-        result = _mm512_mask_mov_ps(
+        result = _mm512_mask_mul_ps(
             result,
             subnormal_output_mask,
-            scale_down_2p24_to_fp32_bits(result));
+            result,
+            _mm512_set1_ps(5.9604644775390625e-08f));
     }
     result = _mm512_mask_mul_ps(
         result,
@@ -668,10 +650,11 @@ __m512 exp2_avx512(__m512 x) {
 
     __m512 result = exp2_finite_core_avx512_impl(x_safe);
     if (subnormal_output_mask) {
-        result = _mm512_mask_mov_ps(
+        result = _mm512_mask_mul_ps(
             result,
             subnormal_output_mask,
-            scale_down_2p24_to_fp32_bits(result));
+            result,
+            _mm512_set1_ps(5.9604644775390625e-08f));
     }
     result = _mm512_mask_mul_ps(
         result,

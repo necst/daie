@@ -18,6 +18,18 @@
 #define MAX_DAIE_VARIANTS 2
 #define FUNC_COUNT 3
 
+#if !defined(DAIE_PRECISION_NAME)
+#define DAIE_PRECISION_NAME "fp32"
+#endif
+
+#if defined(DAIE_PRECISION_BF16)
+#define DAIE_INPUT_BITS_END 0x10000ull
+#define DAIE_INPUT_BITS_WIDTH 4
+#else
+#define DAIE_INPUT_BITS_END 0x100000000ull
+#define DAIE_INPUT_BITS_WIDTH 8
+#endif
+
 typedef __m512 (*vec_impl_t)(__m512);
 
 typedef enum {
@@ -88,6 +100,14 @@ static inline uint32_t float_to_bits(float value) {
     uint32_t bits;
     memcpy(&bits, &value, sizeof(bits));
     return bits;
+}
+
+static inline uint32_t input_bits_to_float_bits(uint32_t bits) {
+#if defined(DAIE_PRECISION_BF16)
+    return (bits & 0xffffu) << 16;
+#else
+    return bits;
+#endif
 }
 
 static inline uint32_t float_to_ordered_uint(float value) {
@@ -216,16 +236,28 @@ static const char *daie_name(function_id_t id, impl_variant_t variant) {
     switch (variant) {
     case VARIANT_SAFE:
         switch (id) {
+#if defined(DAIE_PRECISION_BF16)
+        case FUNC_INV: return "inv_neon_bf16";
+        case FUNC_EXP2: return "exp2_neon_bf16";
+        case FUNC_LOG2: return "log2_neon_bf16";
+#else
         case FUNC_INV: return "inv_avx512";
         case FUNC_EXP2: return "exp2_avx512";
         case FUNC_LOG2: return "log2_avx512";
+#endif
         }
         break;
     case VARIANT_UNSAFE:
         switch (id) {
+#if defined(DAIE_PRECISION_BF16)
+        case FUNC_INV: return "inv_neon_bf16_unsafe";
+        case FUNC_EXP2: return "exp2_neon_bf16_unsafe";
+        case FUNC_LOG2: return "log2_neon_bf16_unsafe";
+#else
         case FUNC_INV: return "inv_avx512_unsafe";
         case FUNC_EXP2: return "exp2_avx512_unsafe";
         case FUNC_LOG2: return "log2_avx512_unsafe";
+#endif
         }
         break;
     case VARIANT_BOTH:
@@ -236,6 +268,11 @@ static const char *daie_name(function_id_t id, impl_variant_t variant) {
 
 static const char *baseline_name(function_id_t id) {
     switch (id) {
+#if defined(DAIE_PRECISION_BF16)
+    case FUNC_INV: return "scalar 1.0f / x rounded to bf16";
+    case FUNC_EXP2: return "scalar exp2f rounded to bf16";
+    case FUNC_LOG2: return "scalar log2f rounded to bf16";
+#else
 #if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
     case FUNC_INV: return "_mm512_div_ps(1.0f, x)";
     case FUNC_EXP2: return "Sleef_exp2f16_u35avx512f";
@@ -244,6 +281,7 @@ static const char *baseline_name(function_id_t id) {
     case FUNC_INV: return "scalar 1.0f / x";
     case FUNC_EXP2: return "scalar exp2f";
     case FUNC_LOG2: return "scalar log2f";
+#endif
 #endif
     }
     return "unknown";
@@ -319,7 +357,7 @@ static uint64_t parse_end_arg(const char *text) {
     errno = 0;
     char *end = NULL;
     unsigned long long parsed = strtoull(text, &end, 0);
-    if (errno != 0 || end == text || *end != '\0' || parsed > 0x100000000ull) {
+    if (errno != 0 || end == text || *end != '\0' || parsed > DAIE_INPUT_BITS_END) {
         fprintf(stderr, "Invalid end value: '%s'\n", text);
         exit(2);
     }
@@ -338,10 +376,10 @@ static void print_usage(const char *argv0) {
             "\n"
             "Options:\n"
             "  --range START END     Test half-open bit-pattern range [START, END).\n"
-            "                        END may be 0x100000000 for all FP32 values.\n"
+            "                        END may be 0x%0*" PRIx64 " for all %s values.\n"
             "  --progress N          Print progress every N scalar values. Use 0 for default.\n"
             "\n"
-            "Defaults: variant=both, range=[0x00000000, 0x100000000).\n"
+            "Defaults: variant=both, range=[0x%0*x, 0x%0*" PRIx64 ").\n"
             "Legacy positional range is still accepted: START END [PROGRESS].\n"
             "\n"
             "Examples:\n"
@@ -349,7 +387,12 @@ static void print_usage(const char *argv0) {
             "  %s inv unsafe\n"
             "  %s all both --range 0x3f800000 0x3f801000 --progress 1000000\n"
             "  %s exp2 safe 0x3f800000 0x40000000 1000000\n",
-            argv0, argv0, argv0, argv0, argv0);
+            argv0,
+            DAIE_INPUT_BITS_WIDTH, (uint64_t)DAIE_INPUT_BITS_END,
+            DAIE_PRECISION_NAME,
+            DAIE_INPUT_BITS_WIDTH, 0u,
+            DAIE_INPUT_BITS_WIDTH, (uint64_t)DAIE_INPUT_BITS_END,
+            argv0, argv0, argv0, argv0);
 }
 
 static void print_progress(function_id_t func,
@@ -363,9 +406,12 @@ static void print_progress(function_id_t func,
                        (double)(now.tv_nsec - start_time->tv_nsec) / 1e9;
     double rate = (elapsed_s > 0.0) ? ((double)processed / elapsed_s) : 0.0;
     fprintf(stderr,
-            "[%s] progress bits=0x%08" PRIx64 "/0x%08" PRIx64
+            "[%s] progress bits=0x%0*" PRIx64 "/0x%0*" PRIx64
             " processed=%" PRIu64 " elapsed=%.1fs rate=%.0f values/s\n",
-            function_name(func), current_bits, end_bits, processed, elapsed_s, rate);
+            function_name(func),
+            DAIE_INPUT_BITS_WIDTH, current_bits,
+            DAIE_INPUT_BITS_WIDTH, end_bits,
+            processed, elapsed_s, rate);
 }
 
 static void update_stats(stats_t *stats,
@@ -462,10 +508,15 @@ static void print_comparison_header(function_id_t func,
                                     uint64_t end_bits,
                                     uint64_t total) {
     printf("Function: %s\n", function_name(func));
-    if (end_bits == 0x100000000ull) {
-        printf("Range: [0x%08" PRIx32 ", 0x100000000)\n", start_bits);
+    printf("Precision: %s\n", DAIE_PRECISION_NAME);
+    if (end_bits == DAIE_INPUT_BITS_END) {
+        printf("Range: [0x%0*" PRIx32 ", 0x%0*" PRIx64 ")\n",
+               DAIE_INPUT_BITS_WIDTH, start_bits,
+               DAIE_INPUT_BITS_WIDTH, end_bits);
     } else {
-        printf("Range: [0x%08" PRIx32 ", 0x%08" PRIx64 ")\n", start_bits, end_bits);
+        printf("Range: [0x%0*" PRIx32 ", 0x%0*" PRIx64 ")\n",
+               DAIE_INPUT_BITS_WIDTH, start_bits,
+               DAIE_INPUT_BITS_WIDTH, end_bits);
     }
     for (int i = 0; i < variant_count; ++i) {
         printf("DAIE %d: %s (%s)\n",
@@ -579,10 +630,10 @@ static throughput_t benchmark_impl(const char *name,
         unsigned lane_count = 0;
 
         for (; lane_count < VECTOR_SIZE && cursor < effective_end; ++lane_count, ++cursor) {
-            input[lane_count] = bits_to_float((uint32_t)cursor);
+            input[lane_count] = bits_to_float(input_bits_to_float_bits((uint32_t)cursor));
         }
         for (unsigned lane = lane_count; lane < VECTOR_SIZE; ++lane) {
-            input[lane] = bits_to_float(0u);
+            input[lane] = bits_to_float(input_bits_to_float_bits(0u));
         }
 
         __m512 vx = _mm512_loadu_ps(input);
@@ -652,12 +703,12 @@ static int run_comparison(function_id_t func,
         unsigned lane_count = 0;
 
         for (; lane_count < VECTOR_SIZE && cursor < effective_end; ++lane_count, ++cursor) {
-            input_bits[lane_count] = (uint32_t)cursor;
+            input_bits[lane_count] = input_bits_to_float_bits((uint32_t)cursor);
             input[lane_count] = bits_to_float(input_bits[lane_count]);
         }
         for (unsigned lane = lane_count; lane < VECTOR_SIZE; ++lane) {
-            input_bits[lane] = 0u;
-            input[lane] = bits_to_float(0u);
+            input_bits[lane] = input_bits_to_float_bits(0u);
+            input[lane] = bits_to_float(input_bits[lane]);
         }
 
         __m512 vx = _mm512_loadu_ps(input);
@@ -702,7 +753,7 @@ int main(int argc, char **argv) {
     function_id_t func = run_all ? FUNC_INV : parse_function(argv[1]);
     impl_variant_t requested_variant = VARIANT_BOTH;
     uint32_t start_bits = 0u;
-    uint64_t effective_end = 0x100000000ull;
+    uint64_t effective_end = DAIE_INPUT_BITS_END;
     uint32_t progress_interval = DEFAULT_PROGRESS_INTERVAL;
     int argi = 2;
 
@@ -757,8 +808,9 @@ int main(int argc, char **argv) {
 
     if ((uint64_t)start_bits >= effective_end) {
         fprintf(stderr,
-                "Empty or invalid range: start=0x%08" PRIx32 ", end=0x%08" PRIx64 "\n",
-                start_bits, effective_end);
+                "Empty or invalid range: start=0x%0*" PRIx32 ", end=0x%0*" PRIx64 "\n",
+                DAIE_INPUT_BITS_WIDTH, start_bits,
+                DAIE_INPUT_BITS_WIDTH, effective_end);
         return 2;
     }
 

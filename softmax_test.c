@@ -16,6 +16,10 @@
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
 #define MAX_DAIE_VARIANTS 2
 
+#if !defined(DAIE_PRECISION_NAME)
+#define DAIE_PRECISION_NAME "fp32"
+#endif
+
 typedef __m512 (*exp_impl_t)(__m512);
 
 typedef enum {
@@ -96,17 +100,26 @@ static const char *variant_name(impl_variant_t v) {
 }
 
 static const char *daie_label(impl_variant_t v) {
+#if defined(DAIE_PRECISION_BF16)
+    return v == VARIANT_SAFE ? "softmax[DAIE exp_neon_bf16]"
+                             : "softmax[DAIE exp_neon_bf16_unsafe]";
+#else
     return v == VARIANT_SAFE ? "softmax[DAIE exp_avx512]"
                              : "softmax[DAIE exp_avx512_unsafe]";
+#endif
 }
 
 static const char *sleef_label(void) {
+#if defined(DAIE_PRECISION_BF16)
+    return "softmax[scalar expf rounded to bf16]";
+#else
 #if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
     return "softmax[Sleef_expf16_u10avx512f]";
 #elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u
     return "softmax[Sleef_expf4_u10advsimd]";
 #else
     return "softmax[scalar expf baseline]";
+#endif
 #endif
 }
 
@@ -433,6 +446,7 @@ int main(int argc, char **argv) {
     printf("Input range: [% .3f, % .3f]\n", lo, hi);
     printf("Seed: 0x%08" PRIx32 "\n", seed);
     printf("Variant: %s\n", variant_name(requested));
+    printf("Precision: %s\n", DAIE_PRECISION_NAME);
     printf("Vector lanes: %u\n\n", (unsigned)VECTOR_SIZE);
 
     throughput_t throughputs[MAX_DAIE_VARIANTS + 1];

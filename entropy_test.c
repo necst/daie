@@ -17,6 +17,10 @@
 #define MAX_DAIE_VARIANTS 2
 #define MAX_REFERENCES 2
 
+#if !defined(DAIE_PRECISION_NAME)
+#define DAIE_PRECISION_NAME "fp32"
+#endif
+
 typedef __m512 (*log2_impl_t)(__m512);
 
 typedef enum {
@@ -103,12 +107,17 @@ static const char *variant_name(impl_variant_t v) {
 }
 
 static const char *daie_label(impl_variant_t v) {
+#if defined(DAIE_PRECISION_BF16)
+    return v == VARIANT_SAFE ? "entropy[DAIE log2_neon_bf16]"
+                             : "entropy[DAIE log2_neon_bf16_unsafe]";
+#else
     return v == VARIANT_SAFE ? "entropy[DAIE log2_avx512]"
                              : "entropy[DAIE log2_avx512_unsafe]";
+#endif
 }
 
 static int reference_count(void) {
-#if defined(DAIE_ENABLE_SLEEF)
+#if defined(DAIE_ENABLE_SLEEF) && !defined(DAIE_PRECISION_BF16)
     return 2;
 #else
     return 1;
@@ -120,6 +129,10 @@ static log2_impl_t reference_impl(int reference) {
 }
 
 static const char *reference_label(int reference) {
+#if defined(DAIE_PRECISION_BF16)
+    (void)reference;
+    return "entropy[scalar log2f rounded to bf16]";
+#else
 #if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u
     return reference == 0 ? "entropy[Sleef_log2f16_u35avx512f]"
                           : "entropy[Sleef_log2f16_u10avx512f]";
@@ -129,6 +142,7 @@ static const char *reference_label(int reference) {
 #else
     (void)reference;
     return "entropy[scalar log2f baseline]";
+#endif
 #endif
 }
 
@@ -430,6 +444,7 @@ int main(int argc, char **argv) {
     printf("Max bin count: %" PRIu32 "\n", max_count);
     printf("Seed: 0x%08" PRIx32 "\n", seed);
     printf("Variant: %s\n", variant_name(requested));
+    printf("Precision: %s\n", DAIE_PRECISION_NAME);
     printf("Vector lanes: %u\n\n", (unsigned)VECTOR_SIZE);
 
     int references = reference_count();
@@ -478,4 +493,3 @@ int main(int argc, char **argv) {
     free(trial_seeds);
     return 0;
 }
-

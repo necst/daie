@@ -1,0 +1,28 @@
+Operation: vectorized Shannon entropy
+Histogram length: 64
+Trials: 2
+Max bin count: 4096
+Seed: 0x00000001
+Variant: unsafe
+Precision: bf16
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+entropy[scalar log2f rounded to bf16]        0.000002      1000000.000     64000000.000   1.147795e+01
+entropy[DAIE log2_neon_bf16_unsafe]          0.000000            0.000            0.000   1.147911e+01
+
+=== Accuracy: entropy[DAIE log2_neon_bf16_unsafe] vs entropy[scalar log2f rounded to bf16] ===
+Trials:                        2
+Exact bit matches:             0
+Finite pairs:                  2
+Mean abs err:                  5.817413e-04
+Max abs err:                   6.403923e-04
+Mean rel err:                  1.013684e-04
+Max rel err:                   1.116035e-04
+Mean ULP:                      1220.000000
+Max ULP:                       1343
+Worst case (seed=0x00000001):
+  daie      =  5.738744736e+00
+  reference =  5.738104343e+00
+

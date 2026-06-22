@@ -1,0 +1,43 @@
+Operation: vectorized Shannon entropy
+Histogram length: 1048576
+Trials: 1000
+Max bin count: 4096
+Seed: 0x015391dc
+Variant: safe
+Precision: fp32
+Vector lanes: 4
+
+=== Throughput ===
+implementation                                seconds         trials/s       elements/s       checksum
+entropy[Sleef_log2f4_u35advsimd]             1.796416          556.664    583704442.624   1.972117e+04
+entropy[Sleef_log2f4_u10advsimd]             1.742114          574.015    601898612.835   1.972117e+04
+entropy[DAIE log2_avx512]                    1.814826          551.017    577783214.479   1.972117e+04
+
+=== Accuracy: entropy[DAIE log2_avx512] vs entropy[Sleef_log2f4_u35advsimd] ===
+Trials:                        1000
+Exact bit matches:             991
+Finite pairs:                  1000
+Mean abs err:                  1.716614e-08
+Max abs err:                   1.907349e-06
+Mean rel err:                  8.704353e-10
+Max rel err:                   9.671750e-08
+Mean ULP:                      0.009000
+Max ULP:                       1
+Worst case (seed=0xed57e0c2):
+  daie      =  1.972181320e+01
+  reference =  1.972181129e+01
+
+=== Accuracy: entropy[DAIE log2_avx512] vs entropy[Sleef_log2f4_u10advsimd] ===
+Trials:                        1000
+Exact bit matches:             997
+Finite pairs:                  1000
+Mean abs err:                  5.722046e-09
+Max abs err:                   1.907349e-06
+Mean rel err:                  2.901450e-10
+Max rel err:                   9.671750e-08
+Mean ULP:                      0.003000
+Max ULP:                       1
+Worst case (seed=0xed57e0c2):
+  daie      =  1.972181320e+01
+  reference =  1.972181129e+01
+
