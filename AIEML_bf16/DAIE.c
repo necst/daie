@@ -1,17 +1,21 @@
 #include "DAIE.h"
 
+#ifndef DAIE_ALWAYS_INLINE
+#define DAIE_ALWAYS_INLINE inline __attribute__((always_inline))
+#endif
+
 // ============================================================
 // HELPERS
 // ============================================================
 
 template<typename T>
-inline int16_t scalar_as_int16(T v) {
+DAIE_ALWAYS_INLINE int16_t scalar_as_int16(T v) {
     static_assert(sizeof(T) == sizeof(int16_t));
     return __builtin_bit_cast(int16_t, v);
 }
 
 template<typename T>
-inline aie::vector<int16_t, 32> as_int16(aie::vector<T, 32> v) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> as_int16(aie::vector<T, 32> v) {
     if constexpr (std::is_same_v<T, int16_t>) {
         return v;
     } else {
@@ -23,30 +27,30 @@ inline aie::vector<int16_t, 32> as_int16(aie::vector<T, 32> v) {
 // FAST BIT OPS (INT DOMAIN ONLY)
 // ============================================================
 
-inline aie::vector<int16_t, 32> get_exp_bits_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> get_exp_bits_i(aie::vector<int16_t,32> xi) {
     return aie::downshift(aie::bit_and(xi, EXP_MASK_VEC), 7);
 }
 
-inline aie::vector<int16_t, 32> get_exp_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> get_exp_i(aie::vector<int16_t,32> xi) {
     return aie::sub(get_exp_bits_i(xi), (int16_t)127);
 }
 
-inline aie::vector<int16_t, 32> get_mant_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> get_mant_i(aie::vector<int16_t,32> xi) {
     aie::vector<int16_t,32> x_0exp = aie::bit_and(xi, MANT_MASK_VEC); //0.m
     return x_0exp;
 }
 
-inline aie::vector<bfloat16, 32> get_mant(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> get_mant(aie::vector<int16_t,32> xi) {
     aie::vector<int16_t,32> x_0exp = aie::bit_and(xi, MANT_MASK_VEC); //0.m
     aie::vector<int16_t,32> x_1exp = aie::bit_or(x_0exp, aie::broadcast<int16_t,32>(0x3F80)); //1.m
     return aie::vector_cast<bfloat16>(x_1exp);
 }
 
-inline aie::vector<int16_t, 32> get_sign_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> get_sign_i(aie::vector<int16_t,32> xi) {
     return aie::bit_and(xi, SIGN_MASK_VEC);
 }
 
-inline aie::vector<int16_t, 32> get_abs_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::vector<int16_t, 32> get_abs_i(aie::vector<int16_t,32> xi) {
     return aie::bit_and(xi, ABS_MASK_VEC);
 }
 
@@ -54,25 +58,25 @@ inline aie::vector<int16_t, 32> get_abs_i(aie::vector<int16_t,32> xi) {
 // MASKS
 // ============================================================
 
-inline aie::mask<32> is_zero_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::mask<32> is_zero_i(aie::vector<int16_t,32> xi) {
     return aie::eq(get_abs_i(xi), ZERO_VEC);
 }
 
-inline aie::mask<32> is_nan_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::mask<32> is_nan_i(aie::vector<int16_t,32> xi) {
     auto exp_mask  = aie::eq(get_exp_bits_i(xi), (int16_t)0x00FF);
     auto mant_mask = aie::gt(get_mant_i(xi), ZERO_VEC);
     return exp_mask & mant_mask;
 }
 
-inline aie::mask<32> is_inf_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::mask<32> is_inf_i(aie::vector<int16_t,32> xi) {
     return aie::eq(get_abs_i(xi), INF_VEC);
 }
 
-inline aie::mask<32> is_inf_neg_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::mask<32> is_inf_neg_i(aie::vector<int16_t,32> xi) {
     return aie::eq(xi, NEG_INF_VEC);
 }
 
-inline aie::mask<32> is_subnormal_i(aie::vector<int16_t,32> xi) {
+DAIE_ALWAYS_INLINE aie::mask<32> is_subnormal_i(aie::vector<int16_t,32> xi) {
     return aie::eq(get_exp_bits_i(xi), ZERO_VEC) &
            aie::gt(get_mant_i(xi), ZERO_VEC);
 }
@@ -81,19 +85,19 @@ inline aie::mask<32> is_subnormal_i(aie::vector<int16_t,32> xi) {
 // BF16 HELPERS
 // ============================================================
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 flush_subnormal_to_zero(aie::vector<bfloat16, 32> x) {
     auto xi = as_int16(x);
     return aie::select(x, (bfloat16)0.0f, is_subnormal_i(xi));
 }
 
-inline aie::vector<bfloat16, 32> bf16_vec_from_bits(int16_t bits) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> bf16_vec_from_bits(int16_t bits) {
     return aie::vector_cast<bfloat16>(
         aie::broadcast<int16_t, 32>(bits));
 }
 
 template<typename T>
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 int_to_bfloat16(aie::vector<T, 32> x) {
     auto vec_f32 = aie::to_float(x, 0);
     aie::accum<accfloat, 32> acc(vec_f32);
@@ -104,13 +108,13 @@ int_to_bfloat16(aie::vector<T, 32> x) {
 // FAST COMPARISONS (OPTIMIZED)
 // ============================================================
 
-inline aie::mask<32> aie_eq_fast_scalar(auto vec, auto c) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_eq_fast_scalar(auto vec, auto c) {
     auto xi = as_int16(vec);
     int16_t c_bits = scalar_as_int16(c);
     return aie::eq(xi, c_bits);
 }
 
-inline aie::mask<32> aie_gt_fast_scalar(auto vec, auto c) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_gt_fast_scalar(auto vec, auto c) {
     auto xi = as_int16(vec);
     int16_t c_bits = scalar_as_int16(c);
 
@@ -121,7 +125,7 @@ inline aie::mask<32> aie_gt_fast_scalar(auto vec, auto c) {
                              : (naive & v_pos);
 }
 
-inline aie::mask<32> aie_lt_fast_scalar(auto vec, auto c) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_lt_fast_scalar(auto vec, auto c) {
     auto xi = as_int16(vec);
     int16_t c_bits = scalar_as_int16(c);
 
@@ -133,19 +137,19 @@ inline aie::mask<32> aie_lt_fast_scalar(auto vec, auto c) {
                              : (naive | v_neg);
 }
 
-inline aie::mask<32> aie_ge_fast_scalar(auto vec, auto c) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_ge_fast_scalar(auto vec, auto c) {
     return ~aie_lt_fast_scalar(vec, c);
 }
 
-inline aie::mask<32> aie_le_fast_scalar(auto vec, auto c) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_le_fast_scalar(auto vec, auto c) {
     return ~aie_gt_fast_scalar(vec, c);
 }
 
-inline aie::mask<32> aie_eq_fast(auto v1, auto v2) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_eq_fast(auto v1, auto v2) {
     return aie::eq(as_int16(v1), as_int16(v2));
 }
 
-inline aie::mask<32> aie_gt_fast(auto v1, auto v2) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_gt_fast(auto v1, auto v2) {
     auto x1 = as_int16(v1);
     auto x2 = as_int16(v2);
 
@@ -157,7 +161,7 @@ inline aie::mask<32> aie_gt_fast(auto v1, auto v2) {
     return (naive & same) | (p1 & ~p2);
 }
 
-inline aie::mask<32> aie_lt_fast(auto v1, auto v2) {
+DAIE_ALWAYS_INLINE aie::mask<32> aie_lt_fast(auto v1, auto v2) {
     auto x1 = as_int16(v1);
     auto x2 = as_int16(v2);
 
@@ -173,19 +177,19 @@ inline aie::mask<32> aie_lt_fast(auto v1, auto v2) {
 // ROUNDING
 // ============================================================
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 round_aie2_bf16(aie::vector<bfloat16, 32> x) {
     auto vec_f32 = aie::to_float(aie::to_fixed<int16_t>(x), 0);
     aie::accum<accfloat, 32> acc(vec_f32);
     return acc.to_vector<bfloat16>();
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 floor_aie2_bf16(aie::vector<bfloat16, 32> x) {
     return round_aie2_bf16(aie::sub(x, (bfloat16)0.5f));
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 ceil_aie2_bf16(aie::vector<bfloat16, 32> x) {
     return round_aie2_bf16(aie::add(x, (bfloat16)0.5f));
 }
@@ -195,7 +199,7 @@ ceil_aie2_bf16(aie::vector<bfloat16, 32> x) {
 // ============================================================
 
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
 {
     const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)0.6642146345163362f);
@@ -230,14 +234,12 @@ inv_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x)
 }
 
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 inv_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
     auto xi = as_int16(x);
 
-    auto nan_mask  = is_nan_i(xi);        // Check for NaN
     auto zero_mask = is_zero_i(xi);       // Check for zero
-    auto inf_mask  = is_inf_i(xi);        // Check for infinity
     auto subnormal_input_mask = is_subnormal_i(xi);
     auto subnormal_output_mask =
         aie::ge(get_abs_i(xi), (int16_t)0x7E80);
@@ -249,11 +251,9 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
         return inv_aie2_bf16_unsafe(x);
     }
 
-    auto sign_mask = aie::lt(xi, (int16_t)0);
-
     // Build one per-lane 2^k scale, reuse for input and output corrections.
-    // Both subnormal_output and subnormal_input use the same factor on each side
-    // (the polynomial mantissa is invariant to the scale; only recip_scale shifts).
+    // Exception lanes are allowed to produce garbage in the unsafe core because
+    // the final selects overwrite them.
     auto scale = aie::broadcast<bfloat16, 32>((bfloat16)1.0f);
     scale = aie::select(scale,
         aie::broadcast<bfloat16, 32>((bfloat16)0.00390625f),
@@ -265,6 +265,10 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
     auto x_adjusted = aie::mul(x, scale).to_vector<bfloat16>();
     auto result = inv_aie2_bf16_unsafe(x_adjusted);
     result = aie::mul(result, scale).to_vector<bfloat16>();
+
+    auto nan_mask = is_nan_i(xi);
+    auto inf_mask = is_inf_i(xi);
+    auto sign_mask = aie::lt(xi, (int16_t)0);
 
     auto inf_i  = aie::select(INF_VEC, NEG_INF_VEC, sign_mask);
     auto zero_i = aie::select(ZERO_VEC,
@@ -282,13 +286,13 @@ inv_aie2_bf16(aie::vector<bfloat16, 32> x)
     return result;
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 div_aie2_bf16_unsafe(aie::vector<bfloat16, 32> a,
                      aie::vector<bfloat16, 32> b) {
     return aie::mul(a, inv_aie2_bf16_unsafe(b)).to_vector<bfloat16>();
 }
 
-inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a, aie::vector<bfloat16, 32> b){
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a, aie::vector<bfloat16, 32> b){
     auto a_bits = as_int16(a);
     auto b_bits = as_int16(b);
 
@@ -315,7 +319,7 @@ inline aie::vector<bfloat16, 32> div_aie2_bf16(aie::vector<bfloat16, 32> a, aie:
 
 // LOG
 
-inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
     const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.3584114154453202f);
     const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)-0.6438678101774133f);
     const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.40267437392727523f);
@@ -328,7 +332,7 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
     aie::vector<int16_t, 32> m_int = aie::bit_or(
         get_mant_i(xi),
         aie::broadcast<int16_t, 32>(0x3F80));
-    aie::vector<bfloat16, 32> m = get_mant(xi);
+    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int);
 
     // Range adjustment
     auto mask = aie_ge_fast_scalar(m, (bfloat16)1.5f);
@@ -359,7 +363,7 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
     return aie::add(exp_bf16, poly_part);
 }
 
-inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     auto xi = as_int16(x);
 
     // --- base masks (vector domain)
@@ -384,13 +388,10 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
 
     auto valid_subnormal_input_mask = subnormal_input_mask & ~exception_mask;
 
-    // --- safe input (vector select, no scalar)
+    // Exception lanes may feed garbage through the unsafe core; final selects
+    // overwrite them. Only valid subnormal inputs need scaling for correctness.
     auto x_safe = aie::select(
         x,
-        aie::broadcast<bfloat16,32>((bfloat16)1.0f),
-        exception_mask);
-    x_safe = aie::select(
-        x_safe,
         aie::mul(x, (bfloat16)256.0f).to_vector<bfloat16>(),
         valid_subnormal_input_mask);
 
@@ -418,25 +419,25 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16(aie::vector<bfloat16, 32> x) {
     return result;
 }
 
-inline aie::vector<bfloat16, 32> ln_aie2_bf16(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> ln_aie2_bf16(aie::vector<bfloat16, 32> x) {
     return aie::mul(log2_aie2_bf16(x), (bfloat16)0.6931471805599453f);
 }
 
-inline aie::vector<bfloat16, 32> log10_aie2_bf16(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> log10_aie2_bf16(aie::vector<bfloat16, 32> x) {
     return aie::mul(log2_aie2_bf16(x), (bfloat16)0.3010299956639812f);
 }
 
 // EXP AND POW
 
-inline aie::mask<32> underflow(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::mask<32> underflow(aie::vector<bfloat16, 32> x) {
     return aie::le(x, (bfloat16)-134.0f);
 }
 
-inline aie::mask<32> overflow(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::mask<32> overflow(aie::vector<bfloat16, 32> x) {
     return aie::ge(x, (bfloat16)128.0f);
 }
 
-inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
     const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000836353724743f);
     const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)0.7035694388244741f);
     const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.23693439403334715f);
@@ -464,13 +465,13 @@ inline aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
     return result;
 }
 
-inline aie::vector<bfloat16, 32> exp_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> exp_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
     aie::accum<accfloat, 32> scaled_acc =
         aie::mul(x, (bfloat16)LOG2_E);
     return exp2_aie2_bf16_unsafe(scaled_acc.to_vector<bfloat16>());
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
     auto xi = as_int16(x);
@@ -496,10 +497,12 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
         return exp2_aie2_bf16_unsafe(x);
     }
 
+    // Special lanes may feed garbage through the unsafe core; final selects
+    // overwrite them. Subnormal inputs still need a finite near-zero surrogate.
     auto x_safe = aie::select(
         x,
         aie::broadcast<bfloat16,32>((bfloat16)0.0f),
-        special_mask | subnormal_input_mask);
+        subnormal_input_mask);
     auto high_boundary_mask =
         aie::eq(aie::to_fixed<int16_t>(aie::add(x_safe, (bfloat16)0.5f)),
                 (int16_t)128);
@@ -533,7 +536,7 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
     return result;
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 exp_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
     aie::accum<accfloat, 32> scaled_acc =
@@ -541,7 +544,7 @@ exp_aie2_bf16(aie::vector<bfloat16, 32> x)
     return exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 exp10_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
     aie::accum<accfloat, 32> scaled_acc =
@@ -549,7 +552,7 @@ exp10_aie2_bf16(aie::vector<bfloat16, 32> x)
     return exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
 }
 
-inline aie::vector<bfloat16, 32>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 pow_aie2_bf16(aie::vector<bfloat16, 32> base,
               aie::vector<bfloat16, 32> exp)
 {
