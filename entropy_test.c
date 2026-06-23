@@ -31,6 +31,10 @@
 #include <sleef.h>
 #endif
 
+#if defined(DAIE_ENABLE_HIGHWAY)
+#include "highway_wrap.h"
+#endif
+
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
 
 #if !defined(DAIE_PRECISION_NAME)
@@ -120,15 +124,14 @@ static double elapsed_seconds(const struct timespec *a,
 #define DAIE_LOG2_UNSAFE_NAME "log2_neon_bf16_unsafe"
 #define REF_LOG2_NAME "scalar log2f rounded to bf16"
 #else
-#define DAIE_LOG2_SAFE   log2_avx512
-#define DAIE_LOG2_UNSAFE log2_avx512_unsafe
-#define DAIE_LOG2_SAFE_NAME   "log2_avx512"
-#define DAIE_LOG2_UNSAFE_NAME "log2_avx512_unsafe"
+#define DAIE_LOG2_SAFE   daie_log2
+#define DAIE_LOG2_UNSAFE daie_log2_unsafe
+#define DAIE_LOG2_SAFE_NAME   "daie_log2"
+#define DAIE_LOG2_UNSAFE_NAME "daie_log2_unsafe"
 #define REF_LOG2_NAME "scalar log2f"
 #endif
 
-static __m512 daie_log2_safe(__m512 x)   { return DAIE_LOG2_SAFE(x); }
-static __m512 daie_log2_unsafe(__m512 x) { return DAIE_LOG2_UNSAFE(x); }
+/* The renamed externs already match log2_impl_t; no wrappers needed. */
 
 static inline float ref_log2_scalar(float x) {
     float y = log2f(x);
@@ -158,14 +161,26 @@ static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f4_u10advsimd(x); }
 #define SLEEF_LOG2_U10_NAME "Sleef_log2f4_u10advsimd"
 #endif
 
+#if defined(DAIE_ENABLE_HIGHWAY) && !defined(DAIE_PRECISION_BF16)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log2_safe_vec, hwy_log2_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec, hwy_fastlog2_f32)
+#define DAIE_HAS_HIGHWAY 1
+#define HWY_LOG2_SAFE_NAME "hwy::Log2"
+#define HWY_LOG2_FAST_NAME "hwy::FastLog2"
+#endif
+
 static int build_candidates(candidate_t *out) {
     int n = 0;
     out[n++] = (candidate_t){REF_LOG2_NAME,        "libm",  "reference", ref_log2_vec};
-    out[n++] = (candidate_t){DAIE_LOG2_SAFE_NAME,  "daie",  "safe",      daie_log2_safe};
-    out[n++] = (candidate_t){DAIE_LOG2_UNSAFE_NAME,"daie",  "unsafe",    daie_log2_unsafe};
+    out[n++] = (candidate_t){DAIE_LOG2_SAFE_NAME,  "daie",  "safe",      DAIE_LOG2_SAFE};
+    out[n++] = (candidate_t){DAIE_LOG2_UNSAFE_NAME,"daie",  "unsafe",    DAIE_LOG2_UNSAFE};
 #if defined(DAIE_HAS_SLEEF)
     out[n++] = (candidate_t){SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35};
     out[n++] = (candidate_t){SLEEF_LOG2_U10_NAME, "sleef", "u10", sleef_log2_u10};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    out[n++] = (candidate_t){HWY_LOG2_SAFE_NAME, "highway", "accurate", hwy_log2_safe_vec};
+    out[n++] = (candidate_t){HWY_LOG2_FAST_NAME, "highway", "fast",     hwy_log2_fast_vec};
 #endif
     return n;
 }

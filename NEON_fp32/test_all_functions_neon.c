@@ -144,28 +144,28 @@ static float ref_selu(float x) {
     return lambda * (x > 0.0f ? x : alpha * (expf(x) - 1.0f));
 }
 
-static __m512 wrap_floor(__m512 x) { return floor_avx512(x); }
-static __m512 wrap_ceil(__m512 x) { return ceil_avx512(x); }
-static __m512 wrap_round(__m512 x) { return round_avx512(x); }
-static __m512 wrap_inv(__m512 x) { return inv_avx512(x); }
-static __m512 wrap_inv_unsafe(__m512 x) { return inv_avx512_unsafe(x); }
-static __m512 wrap_log2_unsafe(__m512 x) { return log2_avx512_unsafe(x); }
-static __m512 wrap_log2(__m512 x) { return log2_avx512(x); }
-static __m512 wrap_ln(__m512 x) { return ln_avx512(x); }
-static __m512 wrap_log10(__m512 x) { return log10_avx512(x); }
-static __m512 wrap_exp2_core(__m512 x) { return exp2_finite_core_avx512(x); }
-static __m512 wrap_exp2_unsafe(__m512 x) { return exp2_avx512_unsafe(x); }
-static __m512 wrap_exp2(__m512 x) { return exp2_avx512(x); }
-static __m512 wrap_exp_unsafe(__m512 x) { return exp_avx512_unsafe(x); }
-static __m512 wrap_exp(__m512 x) { return exp_avx512(x); }
-static __m512 wrap_exp10(__m512 x) { return exp10_avx512(x); }
-static __m512 wrap_sigmoid(__m512 x) { return sigmoid_avx512_unsafe(x); }
-static __m512 wrap_softplus(__m512 x) { return softplus_avx512_unsafe(x); }
-static __m512 wrap_elu(__m512 x) { return elu_avx512_unsafe(x); }
-static __m512 wrap_selu(__m512 x) { return selu_avx512_unsafe(x); }
-static __m512 wrap_div(__m512 a, __m512 b) { return div_avx512(a, b); }
-static __m512 wrap_div_unsafe(__m512 a, __m512 b) { return div_avx512_unsafe(a, b); }
-static __m512 wrap_pow(__m512 a, __m512 b) { return pow_avx512(a, b); }
+static __m512 wrap_floor(__m512 x) { return daie_floor(x); }
+static __m512 wrap_ceil(__m512 x) { return daie_ceil(x); }
+static __m512 wrap_round(__m512 x) { return daie_round(x); }
+static __m512 wrap_inv(__m512 x) { return daie_inv(x); }
+static __m512 wrap_inv_unsafe(__m512 x) { return daie_inv_unsafe(x); }
+static __m512 wrap_log2_unsafe(__m512 x) { return daie_log2_unsafe(x); }
+static __m512 wrap_log2(__m512 x) { return daie_log2(x); }
+static __m512 wrap_ln(__m512 x) { return daie_ln(x); }
+static __m512 wrap_log10(__m512 x) { return daie_log10(x); }
+static __m512 wrap_exp2_core(__m512 x) { return daie_exp2_finite_core(x); }
+static __m512 wrap_exp2_unsafe(__m512 x) { return daie_exp2_unsafe(x); }
+static __m512 wrap_exp2(__m512 x) { return daie_exp2(x); }
+static __m512 wrap_exp_unsafe(__m512 x) { return daie_exp_unsafe(x); }
+static __m512 wrap_exp(__m512 x) { return daie_exp(x); }
+static __m512 wrap_exp10(__m512 x) { return daie_exp10(x); }
+static __m512 wrap_sigmoid(__m512 x) { return daie_sigmoid_unsafe(x); }
+static __m512 wrap_softplus(__m512 x) { return daie_softplus_unsafe(x); }
+static __m512 wrap_elu(__m512 x) { return daie_elu_unsafe(x); }
+static __m512 wrap_selu(__m512 x) { return sdaie_elu_unsafe(x); }
+static __m512 wrap_div(__m512 a, __m512 b) { return daie_div(a, b); }
+static __m512 wrap_div_unsafe(__m512 a, __m512 b) { return daie_div_unsafe(a, b); }
+static __m512 wrap_pow(__m512 a, __m512 b) { return daie_pow(a, b); }
 
 static float ref_div(float a, float b) { return a / b; }
 
@@ -266,30 +266,30 @@ int main(int argc, char **argv) {
     samples = (samples + DAIE_VECTOR_SIZE - 1u) & ~(DAIE_VECTOR_SIZE - 1u);
 
     const unary_case_t unary_cases[] = {
-        {"floor_avx512", wrap_floor, floorf, -1000.0f, 1000.0f, 1.25f},
-        {"ceil_avx512", wrap_ceil, ceilf, -1000.0f, 1000.0f, 1.25f},
-        {"round_avx512", wrap_round, ref_round_nearest_even, -1000.0f, 1000.0f, 1.25f},
-        {"inv_avx512", wrap_inv, ref_inv, 0.5f, 2.0f, 1.25f},
-        {"inv_avx512_unsafe", wrap_inv_unsafe, ref_inv, 0.5f, 2.0f, 1.25f},
-        {"log2_avx512_unsafe", wrap_log2_unsafe, log2f, 0.5f, 4.0f, 1.25f},
-        {"log2_avx512", wrap_log2, log2f, 0.5f, 4.0f, 1.25f},
-        {"ln_avx512", wrap_ln, ref_ln, 0.5f, 4.0f, 1.25f},
-        {"log10_avx512", wrap_log10, log10f, 0.5f, 4.0f, 1.25f},
+        {"daie_floor", wrap_floor, floorf, -1000.0f, 1000.0f, 1.25f},
+        {"daie_ceil", wrap_ceil, ceilf, -1000.0f, 1000.0f, 1.25f},
+        {"daie_round", wrap_round, ref_round_nearest_even, -1000.0f, 1000.0f, 1.25f},
+        {"daie_inv", wrap_inv, ref_inv, 0.5f, 2.0f, 1.25f},
+        {"daie_inv_unsafe", wrap_inv_unsafe, ref_inv, 0.5f, 2.0f, 1.25f},
+        {"daie_log2_unsafe", wrap_log2_unsafe, log2f, 0.5f, 4.0f, 1.25f},
+        {"daie_log2", wrap_log2, log2f, 0.5f, 4.0f, 1.25f},
+        {"daie_ln", wrap_ln, ref_ln, 0.5f, 4.0f, 1.25f},
+        {"daie_log10", wrap_log10, log10f, 0.5f, 4.0f, 1.25f},
         {"exp2_finite_core", wrap_exp2_core, exp2f, -10.0f, 10.0f, 0.125f},
-        {"exp2_avx512_unsafe", wrap_exp2_unsafe, exp2f, -10.0f, 10.0f, 0.125f},
-        {"exp2_avx512", wrap_exp2, exp2f, -10.0f, 10.0f, 0.125f},
-        {"exp_avx512_unsafe", wrap_exp_unsafe, expf, -8.0f, 8.0f, 0.125f},
-        {"exp_avx512", wrap_exp, expf, -8.0f, 8.0f, 0.125f},
-        {"exp10_avx512", wrap_exp10, ref_exp10, -8.0f, 8.0f, 0.125f},
+        {"daie_exp2_unsafe", wrap_exp2_unsafe, exp2f, -10.0f, 10.0f, 0.125f},
+        {"daie_exp2", wrap_exp2, exp2f, -10.0f, 10.0f, 0.125f},
+        {"daie_exp_unsafe", wrap_exp_unsafe, expf, -8.0f, 8.0f, 0.125f},
+        {"daie_exp", wrap_exp, expf, -8.0f, 8.0f, 0.125f},
+        {"daie_exp10", wrap_exp10, ref_exp10, -8.0f, 8.0f, 0.125f},
         {"sigmoid_unsafe", wrap_sigmoid, ref_sigmoid, -8.0f, 8.0f, 0.125f},
         {"softplus_unsafe", wrap_softplus, ref_softplus, -8.0f, 8.0f, 0.125f},
         {"elu_unsafe", wrap_elu, ref_elu, -8.0f, 8.0f, 0.125f},
         {"selu_unsafe", wrap_selu, ref_selu, -8.0f, 8.0f, 0.125f},
     };
     const binary_case_t binary_cases[] = {
-        {"div_avx512_unsafe", wrap_div_unsafe, ref_div, 0.5f, 4.0f, 0.5f, 2.0f, 1.25f, 1.125f},
-        {"div_avx512", wrap_div, ref_div, 0.5f, 4.0f, 0.5f, 2.0f, 1.25f, 1.125f},
-        {"pow_avx512", wrap_pow, powf, 0.5f, 4.0f, -3.0f, 3.0f, 1.25f, 0.5f},
+        {"daie_div_unsafe", wrap_div_unsafe, ref_div, 0.5f, 4.0f, 0.5f, 2.0f, 1.25f, 1.125f},
+        {"daie_div", wrap_div, ref_div, 0.5f, 4.0f, 0.5f, 2.0f, 1.25f, 1.125f},
+        {"daie_pow", wrap_pow, powf, 0.5f, 4.0f, -3.0f, 3.0f, 1.25f, 0.5f},
     };
 
     printf("Samples per function: %u lanes\n", samples);

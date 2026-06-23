@@ -33,6 +33,10 @@
 #include <sleef.h>
 #endif
 
+#if defined(DAIE_ENABLE_HIGHWAY)
+#include "highway_wrap.h"
+#endif
+
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
 
 #if !defined(DAIE_PRECISION_NAME)
@@ -127,15 +131,14 @@ static double elapsed_seconds(const struct timespec *a,
 #define DAIE_EXP_UNSAFE_NAME "exp_neon_bf16_unsafe"
 #define REF_EXP_NAME "scalar expf rounded to bf16"
 #else
-#define DAIE_EXP_SAFE   exp_avx512
-#define DAIE_EXP_UNSAFE exp_avx512_unsafe
-#define DAIE_EXP_SAFE_NAME   "exp_avx512"
-#define DAIE_EXP_UNSAFE_NAME "exp_avx512_unsafe"
+#define DAIE_EXP_SAFE   daie_exp
+#define DAIE_EXP_UNSAFE daie_exp_unsafe
+#define DAIE_EXP_SAFE_NAME   "daie_exp"
+#define DAIE_EXP_UNSAFE_NAME "daie_exp_unsafe"
 #define REF_EXP_NAME "scalar expf"
 #endif
 
-static __m512 daie_exp_safe(__m512 x)   { return DAIE_EXP_SAFE(x); }
-static __m512 daie_exp_unsafe(__m512 x) { return DAIE_EXP_UNSAFE(x); }
+/* The renamed externs already match exp_impl_t; no wrappers needed. */
 
 static inline float ref_exp_scalar(float x) {
     float y = expf(x);
@@ -161,13 +164,25 @@ static __m512 sleef_exp_u10(__m512 x) { return Sleef_expf4_u10advsimd(x); }
 #define SLEEF_EXP_U10_NAME "Sleef_expf4_u10advsimd"
 #endif
 
+#if defined(DAIE_ENABLE_HIGHWAY) && !defined(DAIE_PRECISION_BF16)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp_safe_vec, hwy_exp_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp_fast_vec, hwy_fastexp_f32)
+#define DAIE_HAS_HIGHWAY 1
+#define HWY_EXP_SAFE_NAME "hwy::Exp"
+#define HWY_EXP_FAST_NAME "hwy::FastExp"
+#endif
+
 static int build_candidates(candidate_t *out) {
     int n = 0;
     out[n++] = (candidate_t){REF_EXP_NAME,        "libm",  "reference", ref_exp_vec};
-    out[n++] = (candidate_t){DAIE_EXP_SAFE_NAME,  "daie",  "safe",      daie_exp_safe};
-    out[n++] = (candidate_t){DAIE_EXP_UNSAFE_NAME,"daie",  "unsafe",    daie_exp_unsafe};
+    out[n++] = (candidate_t){DAIE_EXP_SAFE_NAME,  "daie",  "safe",      DAIE_EXP_SAFE};
+    out[n++] = (candidate_t){DAIE_EXP_UNSAFE_NAME,"daie",  "unsafe",    DAIE_EXP_UNSAFE};
 #if defined(DAIE_HAS_SLEEF)
     out[n++] = (candidate_t){SLEEF_EXP_U10_NAME, "sleef", "u10", sleef_exp_u10};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    out[n++] = (candidate_t){HWY_EXP_SAFE_NAME, "highway", "accurate", hwy_exp_safe_vec};
+    out[n++] = (candidate_t){HWY_EXP_FAST_NAME, "highway", "fast",     hwy_exp_fast_vec};
 #endif
     return n;
 }
