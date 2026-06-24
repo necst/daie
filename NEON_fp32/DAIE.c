@@ -28,45 +28,123 @@
 #define DAIE_ALWAYS_INLINE static inline
 #endif
 
-DAIE_ALWAYS_INLINE __m512 daie_horner(__m512 z, const __m512 *c, int n) {
-    __m512 y = c[n - 1];
+typedef uint32x4_t daie_mask32;
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_m_and(daie_mask32 a, daie_mask32 b) {
+    return vandq_u32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_m_or(daie_mask32 a, daie_mask32 b) {
+    return vorrq_u32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_m_not(daie_mask32 a) {
+    return vmvnq_u32(a);
+}
+
+DAIE_ALWAYS_INLINE float32x4_t daie_select_f32(daie_mask32 mask, float32x4_t yes, float32x4_t no) {
+    return vbslq_f32(mask, yes, no);
+}
+
+DAIE_ALWAYS_INLINE uint32x4_t daie_select_u32(daie_mask32 mask, uint32x4_t yes, uint32x4_t no) {
+    return vbslq_u32(mask, yes, no);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_u32_eq(uint32x4_t a, uint32x4_t b) {
+    return vceqq_u32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_u32_ne(uint32x4_t a, uint32x4_t b) {
+    return daie_m_not(vceqq_u32(a, b));
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_u32_ge(uint32x4_t a, uint32x4_t b) {
+    return vcgeq_u32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_f32_eq(float32x4_t a, float32x4_t b) {
+    return vceqq_f32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_f32_lt(float32x4_t a, float32x4_t b) {
+    return vcltq_f32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_f32_le(float32x4_t a, float32x4_t b) {
+    return vcleq_f32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_f32_gt(float32x4_t a, float32x4_t b) {
+    return vcgtq_f32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_mask32 daie_f32_ge(float32x4_t a, float32x4_t b) {
+    return vcgeq_f32(a, b);
+}
+
+DAIE_ALWAYS_INLINE daie_vec_u32 daie_srli_u32(daie_vec_u32 a, int imm) {
+    return vshlq_u32(a, vdupq_n_s32(-imm));
+}
+
+DAIE_ALWAYS_INLINE daie_vec_u32 daie_slli_u32(daie_vec_u32 a, int imm) {
+    return vshlq_u32(a, vdupq_n_s32(imm));
+}
+
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_i32_to_f32(daie_vec_u32 a) {
+    return vcvtq_f32_s32(vreinterpretq_s32_u32(a));
+}
+
+DAIE_ALWAYS_INLINE daie_vec_u32 daie_round_nearest_i32(daie_vec_f32 a) {
+    return vreinterpretq_u32_s32(vcvtnq_s32_f32(a));
+}
+
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_round_f32(daie_vec_f32 a, int rounding) {
+    switch (rounding & 3) {
+    case _MM_FROUND_TO_NEG_INF: return vrndmq_f32(a);
+    case _MM_FROUND_TO_POS_INF: return vrndpq_f32(a);
+    default: return vrndnq_f32(a);
+    }
+}
+
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_horner(daie_vec_f32 z, const daie_vec_f32 *c, int n) {
+    daie_vec_f32 y = c[n - 1];
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #elif defined(__GNUC__)
 #pragma GCC unroll 16
 #endif
     for (int i = n - 2; i >= 0; --i) {
-        y = _mm512_fmadd_ps(z, y, c[i]);
+        y = vfmaq_f32(c[i], z, y);
     }
     return y;
 }
 
-__m512 daie_round(__m512 x) {
-    return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+daie_vec_f32 daie_round(daie_vec_f32 x) {
+    return daie_round_f32(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
 }
 
-__m512 daie_floor(__m512 x) {
-    return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC);
+daie_vec_f32 daie_floor(daie_vec_f32 x) {
+    return daie_round_f32(x, _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC);
 }
 
-__m512 daie_ceil(__m512 x) {
-    return _mm512_roundscale_ps(x, _MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC);
+daie_vec_f32 daie_ceil(daie_vec_f32 x) {
+    return daie_round_f32(x, _MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC);
 }
 
-DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_inv_unsafe_impl(daie_vec_f32 x) {
     // Per-grade winners from Polynomials/inv.ipynb candidate fits.
     // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
     // on float32 inputs across the polynomial domain x in [-0.5, 0.5).
 #if DAIE_INV_POLY_GRADE == 2
     // MinMax ULP loss (max ULP 1.24e+05, mean ULP 7.71e+04)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6642146345163362f),
         DAIE_ZMM_CONST(-0.4852723651554719f),
         DAIE_ZMM_CONST(0.34313509114629925f),
     };
 #elif DAIE_INV_POLY_GRADE == 3
     // MinMax ULP loss (max ULP 4.23e+04, mean ULP 1.34e+04)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6654767382082123f),
         DAIE_ZMM_CONST(-0.44112703452036406f),
         DAIE_ZMM_CONST(0.333036293135452f),
@@ -74,7 +152,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 4
     // MinMax ULP loss (max ULP 3.64e+03, mean ULP 2.30e+03)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6667388541483855f),
         DAIE_ZMM_CONST(-0.4424263198400183f),
         DAIE_ZMM_CONST(0.29264008129383295f),
@@ -83,7 +161,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 5
     // MinMax ULP loss (max ULP 1.16e+03, mean ULP 395)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6667017344515322f),
         DAIE_ZMM_CONST(-0.4445915401050485f),
         DAIE_ZMM_CONST(0.29382894784518937f),
@@ -93,7 +171,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 6
     // MinMax ULP loss (max ULP 109, mean ULP 67.9)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6666645721775405f),
         DAIE_ZMM_CONST(-0.44452816538676493f),
         DAIE_ZMM_CONST(0.2965047631480534f),
@@ -104,7 +182,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 7
     // MinMax ULP loss (max ULP 21, mean ULP 11.7)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6666656350756186f),
         DAIE_ZMM_CONST(-0.44443845358366596f),
         DAIE_ZMM_CONST(0.29642584725803284f),
@@ -116,7 +194,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 8
     // MinMax ULP loss (max ULP 5, mean ULP 2.02)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6666667364911265f),
         DAIE_ZMM_CONST(-0.4444411212163647f),
         DAIE_ZMM_CONST(0.29628728904363993f),
@@ -129,7 +207,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 9
     // MinMax ULP loss (max ULP 2, mean ULP 0.444)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6666666992132317f),
         DAIE_ZMM_CONST(-0.4444448490485615f),
         DAIE_ZMM_CONST(0.2962898864239449f),
@@ -143,7 +221,7 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
     };
 #elif DAIE_INV_POLY_GRADE == 10
     // Relative Error loss (max ULP 2, mean ULP 0.256)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.6666666672283744f),
         DAIE_ZMM_CONST(-0.44444452074842367f),
         DAIE_ZMM_CONST(0.29629622243492876f),
@@ -160,136 +238,126 @@ DAIE_ALWAYS_INLINE __m512 daie_inv_unsafe_impl(__m512 x) {
 #error "Unsupported DAIE_INV_POLY_GRADE"
 #endif
 
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i exp_mask = _mm512_set1_epi32(0x7F800000);
-    __m512i exp_i = _mm512_srli_epi32(_mm512_and_si512(xi, exp_mask), 23);
-    __m512i recip_exp_i = _mm512_sub_epi32(_mm512_set1_epi32(254), exp_i);
-    __m512 recip_scale = _mm512_castsi512_ps(_mm512_slli_epi32(recip_exp_i, 23));
+    daie_vec_u32 xi = vreinterpretq_u32_f32(x);
+    daie_vec_u32 exp_mask = vdupq_n_u32(0x7F800000);
+    daie_vec_u32 exp_i = daie_srli_u32(vandq_u32(xi, exp_mask), 23);
+    daie_vec_u32 recip_exp_i = vsubq_u32(vdupq_n_u32(254), exp_i);
+    daie_vec_f32 recip_scale = vreinterpretq_f32_u32(daie_slli_u32(recip_exp_i, 23));
 
-    __m512i mant_mask = _mm512_set1_epi32(0x007FFFFF);
-    __m512 m = _mm512_castsi512_ps(_mm512_or_si512(
-        _mm512_and_si512(xi, mant_mask),
-        _mm512_set1_epi32(0x3F800000)));
+    daie_vec_u32 mant_mask = vdupq_n_u32(0x007FFFFF);
+    daie_vec_f32 m = vreinterpretq_f32_u32(vorrq_u32(
+        vandq_u32(xi, mant_mask),
+        vdupq_n_u32(0x3F800000)));
 
-    __m512i sign_mask = _mm512_set1_epi32(0x80000000);
-    __m512i sign_i = _mm512_and_si512(xi, sign_mask);
+    daie_vec_u32 sign_mask = vdupq_n_u32(0x80000000);
+    daie_vec_u32 sign_i = vandq_u32(xi, sign_mask);
 
-    __m512 z = _mm512_sub_ps(m, _mm512_set1_ps(1.5f));
-    __m512 y = daie_horner(z, coeffs, DAIE_ARRAY_LEN(coeffs));
+    daie_vec_f32 z = vsubq_f32(m, vdupq_n_f32(1.5f));
+    daie_vec_f32 y = daie_horner(z, coeffs, DAIE_ARRAY_LEN(coeffs));
 
-    __m512 result = _mm512_mul_ps(y, recip_scale);
-    __m512i result_i = _mm512_xor_si512(_mm512_castps_si512(result), sign_i);
-    result = _mm512_castsi512_ps(result_i);
+    daie_vec_f32 result = vmulq_f32(y, recip_scale);
+    daie_vec_u32 result_i = veorq_u32(vreinterpretq_u32_f32(result), sign_i);
+    result = vreinterpretq_f32_u32(result_i);
 
     return result;
 }
 
-__m512 daie_inv_unsafe(__m512 x) {
+daie_vec_f32 daie_inv_unsafe(daie_vec_f32 x) {
     return daie_inv_unsafe_impl(x);
 }
 
-__m512 daie_inv(__m512 x) {
-    /* No scalar 1/x fallback: this is a division-free mathlib by design.
-     * Slow lanes are handled via the polynomial core + bit-pattern overrides. */
-    const __m512i sign_mask = _mm512_set1_epi32(0x80000000u);
-    const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i nan_bits = _mm512_set1_epi32(0x7FC00000u);
+daie_vec_f32 daie_inv(daie_vec_f32 x) {
+    const uint32x4_t sign_mask = vdupq_n_u32(0x80000000u);
+    const uint32x4_t abs_mask = vdupq_n_u32(0x7FFFFFFFu);
+    const uint32x4_t exp_mask = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t mant_mask = vdupq_n_u32(0x007FFFFFu);
+    const uint32x4_t inf_bits = vdupq_n_u32(0x7F800000u);
 
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i abs_bits  = _mm512_and_si512(xi, abs_mask);
-    __m512i exp_bits  = _mm512_and_si512(xi, exp_mask);
-    __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
-    __m512i sign_bits = _mm512_and_si512(xi, sign_mask);
+    uint32x4_t xi = vreinterpretq_u32_f32(x);
+    uint32x4_t abs_bits = vandq_u32(xi, abs_mask);
+    uint32x4_t exp_bits = vandq_u32(xi, exp_mask);
+    uint32x4_t mant_bits = vandq_u32(xi, mant_mask);
+    uint32x4_t sign_bits = vandq_u32(xi, sign_mask);
 
-    __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
-                         _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
-    __mmask16 inf_mask = _mm512_cmpeq_epi32_mask(abs_bits, inf_bits);
-    __mmask16 subnormal_input_mask =
-        _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
-        _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 subnormal_output_mask =
-        _mm512_cmpge_epu32_mask(abs_bits, _mm512_set1_epi32(0x7E800000u));
+    daie_mask32 nan_mask = daie_m_and(daie_u32_eq(exp_bits, inf_bits),
+                                      daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+    daie_mask32 zero_mask = daie_u32_eq(abs_bits, vdupq_n_u32(0));
+    daie_mask32 inf_mask = daie_u32_eq(abs_bits, inf_bits);
+    daie_mask32 subnormal_input_mask =
+        daie_m_and(daie_u32_eq(exp_bits, vdupq_n_u32(0)),
+                   daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+    daie_mask32 subnormal_output_mask = daie_u32_ge(abs_bits, vdupq_n_u32(0x7E800000u));
 
-    __mmask16 slow_mask = zero_mask | subnormal_input_mask | subnormal_output_mask;
-    if (slow_mask == 0) {
-        return daie_inv_unsafe_impl(x);
-    }
+    daie_vec_f32 result = daie_inv_unsafe_impl(x);
 
-    /* Build one per-lane 2^k scale, reuse for the input *and* output corrections. */
-    __m512 scale = _mm512_set1_ps(1.0f);
-    scale = _mm512_mask_mov_ps(scale, subnormal_output_mask,
-                               _mm512_set1_ps(5.9604644775390625e-08f));
-    scale = _mm512_mask_mov_ps(scale, subnormal_input_mask,
-                               _mm512_set1_ps(8388608.0f));
+    daie_vec_f32 scale = vdupq_n_f32(1.0f);
+    scale = daie_select_f32(subnormal_output_mask, vdupq_n_f32(5.9604644775390625e-08f), scale);
+    scale = daie_select_f32(subnormal_input_mask, vdupq_n_f32(8388608.0f), scale);
+    daie_vec_f32 adjusted_result = vmulq_f32(daie_inv_unsafe_impl(vmulq_f32(x, scale)), scale);
+    daie_mask32 adjust_mask = daie_m_or(subnormal_input_mask, subnormal_output_mask);
+    result = daie_select_f32(adjust_mask, adjusted_result, result);
 
-    __m512 x_adjusted = _mm512_mul_ps(x, scale);
-    __m512 result = daie_inv_unsafe_impl(x_adjusted);
-    result = _mm512_mul_ps(result, scale);
-
-    __m512 inf = _mm512_castsi512_ps(_mm512_or_si512(inf_bits, sign_bits));
-    __m512 zero = _mm512_castsi512_ps(sign_bits);
-    __m512 nan = _mm512_castsi512_ps(nan_bits);
-    result = _mm512_mask_mov_ps(result, nan_mask, nan);
-    result = _mm512_mask_mov_ps(result, zero_mask, inf);
-    result = _mm512_mask_mov_ps(result, inf_mask, zero);
+    daie_vec_f32 inf = vreinterpretq_f32_u32(vorrq_u32(inf_bits, sign_bits));
+    daie_vec_f32 zero = vreinterpretq_f32_u32(sign_bits);
+    daie_vec_f32 nan = vreinterpretq_f32_u32(vdupq_n_u32(0x7FC00000u));
+    result = daie_select_f32(nan_mask, nan, result);
+    result = daie_select_f32(zero_mask, inf, result);
+    result = daie_select_f32(inf_mask, zero, result);
     return result;
 }
 
-__m512 daie_div_unsafe(__m512 a, __m512 b) {
-    return _mm512_mul_ps(a, daie_inv_unsafe_impl(b));
+daie_vec_f32 daie_div_unsafe(daie_vec_f32 a, daie_vec_f32 b) {
+    return vmulq_f32(a, daie_inv_unsafe_impl(b));
 }
 
-__m512 daie_div(__m512 a, __m512 b) {
-    const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i nan_bits = _mm512_set1_epi32(0x7FC00000u);
+daie_vec_f32 daie_div(daie_vec_f32 a, daie_vec_f32 b) {
+    const uint32x4_t abs_mask = vdupq_n_u32(0x7FFFFFFFu);
+    const uint32x4_t exp_mask = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t mant_mask = vdupq_n_u32(0x007FFFFFu);
+    const uint32x4_t inf_bits = vdupq_n_u32(0x7F800000u);
 
-    __m512i ai = _mm512_castps_si512(a);
-    __m512i bi = _mm512_castps_si512(b);
-    __m512i a_abs = _mm512_and_si512(ai, abs_mask);
-    __m512i b_abs = _mm512_and_si512(bi, abs_mask);
-    __m512i a_exp = _mm512_and_si512(ai, exp_mask);
-    __m512i b_exp = _mm512_and_si512(bi, exp_mask);
-    __m512i a_mant = _mm512_and_si512(ai, mant_mask);
-    __m512i b_mant = _mm512_and_si512(bi, mant_mask);
+    uint32x4_t ai = vreinterpretq_u32_f32(a);
+    uint32x4_t bi = vreinterpretq_u32_f32(b);
+    uint32x4_t a_abs = vandq_u32(ai, abs_mask);
+    uint32x4_t b_abs = vandq_u32(bi, abs_mask);
+    uint32x4_t a_exp = vandq_u32(ai, exp_mask);
+    uint32x4_t b_exp = vandq_u32(bi, exp_mask);
+    uint32x4_t a_mant = vandq_u32(ai, mant_mask);
+    uint32x4_t b_mant = vandq_u32(bi, mant_mask);
 
-    __mmask16 a_nan = _mm512_cmpeq_epi32_mask(a_exp, inf_bits) &
-                      _mm512_cmpneq_epi32_mask(a_mant, _mm512_setzero_si512());
-    __mmask16 b_nan = _mm512_cmpeq_epi32_mask(b_exp, inf_bits) &
-                      _mm512_cmpneq_epi32_mask(b_mant, _mm512_setzero_si512());
-    __mmask16 a_inf = _mm512_cmpeq_epi32_mask(a_abs, inf_bits);
-    __mmask16 b_inf = _mm512_cmpeq_epi32_mask(b_abs, inf_bits);
-    __mmask16 a_zero = _mm512_cmpeq_epi32_mask(a_abs, _mm512_setzero_si512());
-    __mmask16 b_zero = _mm512_cmpeq_epi32_mask(b_abs, _mm512_setzero_si512());
+    daie_mask32 a_nan = daie_m_and(daie_u32_eq(a_exp, inf_bits),
+                                   daie_u32_ne(a_mant, vdupq_n_u32(0)));
+    daie_mask32 b_nan = daie_m_and(daie_u32_eq(b_exp, inf_bits),
+                                   daie_u32_ne(b_mant, vdupq_n_u32(0)));
+    daie_mask32 a_inf = daie_u32_eq(a_abs, inf_bits);
+    daie_mask32 b_inf = daie_u32_eq(b_abs, inf_bits);
+    daie_mask32 a_zero = daie_u32_eq(a_abs, vdupq_n_u32(0));
+    daie_mask32 b_zero = daie_u32_eq(b_abs, vdupq_n_u32(0));
 
-    __m512 result = _mm512_mul_ps(a, daie_inv(b));
-    __mmask16 invalid = a_nan | b_nan | (a_zero & b_zero) | (a_inf & b_inf);
-    __m512 nan = _mm512_castsi512_ps(nan_bits);
+    daie_vec_f32 result = vmulq_f32(a, daie_inv(b));
+    daie_mask32 invalid = daie_m_or(daie_m_or(a_nan, b_nan),
+                                    daie_m_or(daie_m_and(a_zero, b_zero),
+                                              daie_m_and(a_inf, b_inf)));
+    daie_vec_f32 nan = vreinterpretq_f32_u32(vdupq_n_u32(0x7FC00000u));
 
-    return _mm512_mask_mov_ps(result, invalid, nan);
+    return daie_select_f32(invalid, nan, result);
 }
 
-DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_log2_unsafe_impl(daie_vec_f32 x) {
     // Per-grade winners from Polynomials/log_fit.ipynb candidate fits.
     // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
     // through the full reconstruction (m-1) * P(m-1.125) + e on float32
     // inputs across x in [1e-9, 64).
 #if DAIE_LOG2_POLY_GRADE == 2
     // MinMax ULP loss (max ULP 5.82e+04, mean ULP 1.45e+03)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.3584114154453202f),
         DAIE_ZMM_CONST(-0.6438678101774133f),
         DAIE_ZMM_CONST(0.40267437392727523f),
     };
 #elif DAIE_LOG2_POLY_GRADE == 3
     // MinMax ULP loss (max ULP 7.69e+03, mean ULP 204)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.358915547000179f),
         DAIE_ZMM_CONST(-0.6145405693664844f),
         DAIE_ZMM_CONST(0.39550021444423517f),
@@ -297,7 +365,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 4
     // MinMax ULP loss (max ULP 1.04e+03, mean ULP 28.9)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.3594208669943908f),
         DAIE_ZMM_CONST(-0.6151193473540502f),
         DAIE_ZMM_CONST(0.3667650653908759f),
@@ -306,7 +374,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 5
     // MinMax ULP loss (max ULP 161, mean ULP 4.35)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.359410186889399f),
         DAIE_ZMM_CONST(-0.6160854897927822f),
         DAIE_ZMM_CONST(0.3673728336113059f),
@@ -316,7 +384,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 6
     // MinMax ULP loss (max ULP 25, mean ULP 0.646)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.359399607177969f),
         DAIE_ZMM_CONST(-0.6160640238215058f),
         DAIE_ZMM_CONST(0.36873262751890673f),
@@ -327,7 +395,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 7
     // MinMax ULP loss (max ULP 5, mean ULP 0.107)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.3593997889816174f),
         DAIE_ZMM_CONST(-0.6160337771559554f),
         DAIE_ZMM_CONST(0.3687056933868461f),
@@ -339,7 +407,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 8
     // Standard L2 loss (max ULP 1, mean ULP 0.0137)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.359400015419376f),
         DAIE_ZMM_CONST(-0.6160347301014202f),
         DAIE_ZMM_CONST(0.3686525833546135f),
@@ -352,7 +420,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 9
     // Relative Error loss (max ULP 1, mean ULP 0.0019)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.35940001531222f),
         DAIE_ZMM_CONST(-0.6160353586029559f),
         DAIE_ZMM_CONST(0.36865261105705116f),
@@ -366,7 +434,7 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
     };
 #elif DAIE_LOG2_POLY_GRADE == 10
     // Relative Error loss (max ULP 1, mean ULP 0.00048)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.3594000115488503f),
         DAIE_ZMM_CONST(-0.6160353753415031f),
         DAIE_ZMM_CONST(0.36865409656571996f),
@@ -389,94 +457,87 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
      * into the exponent field exactly when the unreduced mantissa is in
      * [1.5, 2.0). Reattaching with bits(0.75) = 0x3F400000 (additive,
      * since the masked bit may need to carry) yields the reduced m. */
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i xi_shifted = _mm512_add_epi32(xi, _mm512_set1_epi32(0x00400000));
-    __m512i exp_i = _mm512_sub_epi32(_mm512_srli_epi32(xi_shifted, 23),
-                                     _mm512_set1_epi32(127));
-    __m512 m = _mm512_castsi512_ps(_mm512_add_epi32(
-        _mm512_and_si512(xi_shifted, _mm512_set1_epi32(0x007FFFFF)),
-        _mm512_set1_epi32(0x3F400000)));
+    daie_vec_u32 xi = vreinterpretq_u32_f32(x);
+    daie_vec_u32 xi_shifted = vaddq_u32(xi, vdupq_n_u32(0x00400000));
+    daie_vec_u32 exp_i = vsubq_u32(daie_srli_u32(xi_shifted, 23),
+                                     vdupq_n_u32(127));
+    daie_vec_f32 m = vreinterpretq_f32_u32(vaddq_u32(
+        vandq_u32(xi_shifted, vdupq_n_u32(0x007FFFFF)),
+        vdupq_n_u32(0x3F400000)));
 
-    __m512 m1 = _mm512_sub_ps(m, _mm512_set1_ps(1.125f));
-    __m512 m2 = _mm512_sub_ps(m, _mm512_set1_ps(1.0f));
-    __m512 y = daie_horner(m1, coeffs, DAIE_ARRAY_LEN(coeffs));
+    daie_vec_f32 m1 = vsubq_f32(m, vdupq_n_f32(1.125f));
+    daie_vec_f32 m2 = vsubq_f32(m, vdupq_n_f32(1.0f));
+    daie_vec_f32 y = daie_horner(m1, coeffs, DAIE_ARRAY_LEN(coeffs));
 
-    y = _mm512_mul_ps(y, m2);
-    __m512 exp_f = _mm512_cvtepi32_ps(exp_i);
-    return _mm512_add_ps(exp_f, y);
+    y = vmulq_f32(y, m2);
+    daie_vec_f32 exp_f = daie_i32_to_f32(exp_i);
+    return vaddq_f32(exp_f, y);
 }
 
-__m512 daie_log2_unsafe(__m512 x) {
+daie_vec_f32 daie_log2_unsafe(daie_vec_f32 x) {
     return daie_log2_unsafe_impl(x);
 }
 
-__m512 daie_log2(__m512 x) {
-    /* Apple's scalar log2f is itself slow; the per-lane libm patch loses
-     * vs the masked-vector machinery for this function, so we keep the
-     * grouped-vector slow path here. */
-    const __m512 one = _mm512_set1_ps(1.0f);
-    const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
-    const __m512i exp_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i neg_inf_bits = _mm512_set1_epi32(0xFF800000u);
-    const __m512i nan_bits = _mm512_set1_epi32(0x7FC00000u);
+daie_vec_f32 daie_log2(daie_vec_f32 x) {
+    const uint32x4_t abs_mask = vdupq_n_u32(0x7FFFFFFFu);
+    const uint32x4_t exp_mask = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t mant_mask = vdupq_n_u32(0x007FFFFFu);
+    const uint32x4_t inf_bits = vdupq_n_u32(0x7F800000u);
 
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i abs_bits = _mm512_and_si512(xi, abs_mask);
-    __m512i exp_bits = _mm512_and_si512(xi, exp_mask);
-    __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
+    uint32x4_t xi = vreinterpretq_u32_f32(x);
+    uint32x4_t abs_bits = vandq_u32(xi, abs_mask);
+    uint32x4_t exp_bits = vandq_u32(xi, exp_mask);
+    uint32x4_t mant_bits = vandq_u32(xi, mant_mask);
 
-    __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
-                         _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 zero_mask = _mm512_cmpeq_epi32_mask(abs_bits, _mm512_setzero_si512());
-    __mmask16 pos_inf_mask = _mm512_cmpeq_epi32_mask(xi, inf_bits);
-    __mmask16 neg_mask = _mm512_cmp_ps_mask(x, _mm512_setzero_ps(), _CMP_LT_OQ) & ~zero_mask;
-    __mmask16 subnormal_input_mask = _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
-                                      _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
+    daie_mask32 nan_mask = daie_m_and(daie_u32_eq(exp_bits, inf_bits),
+                                      daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+    daie_mask32 zero_mask = daie_u32_eq(abs_bits, vdupq_n_u32(0));
+    daie_mask32 pos_inf_mask = daie_u32_eq(xi, inf_bits);
+    daie_mask32 neg_mask = daie_m_and(daie_f32_lt(x, vdupq_n_f32(0.0f)),
+                                      daie_m_not(zero_mask));
+    daie_mask32 subnormal_input_mask =
+        daie_m_and(daie_u32_eq(exp_bits, vdupq_n_u32(0)),
+                   daie_u32_ne(mant_bits, vdupq_n_u32(0)));
 
-    __mmask16 invalid_mask = nan_mask | neg_mask;
-    __mmask16 exception_mask = invalid_mask | zero_mask | pos_inf_mask;
-    __mmask16 slow_mask = exception_mask | subnormal_input_mask;
-    if (slow_mask == 0) {
-        return daie_log2_unsafe_impl(x);
-    }
+    daie_mask32 invalid_mask = daie_m_or(nan_mask, neg_mask);
+    daie_mask32 exception_mask = daie_m_or(daie_m_or(invalid_mask, zero_mask), pos_inf_mask);
+    daie_mask32 valid_subnormal_input_mask =
+        daie_m_and(subnormal_input_mask, daie_m_not(exception_mask));
 
-    __m512 x_safe = _mm512_mask_mov_ps(x, exception_mask, one);
-    __mmask16 valid_subnormal_input_mask = subnormal_input_mask & ~exception_mask;
-    x_safe = _mm512_mask_mul_ps(x_safe, valid_subnormal_input_mask, x, _mm512_set1_ps(8388608.0f));
-    __m512 result = daie_log2_unsafe_impl(x_safe);
-    result = _mm512_mask_sub_ps(result, valid_subnormal_input_mask, result, _mm512_set1_ps(23.0f));
-
-    result = _mm512_mask_mov_ps(result, invalid_mask, _mm512_castsi512_ps(nan_bits));
-    result = _mm512_mask_mov_ps(result, zero_mask, _mm512_castsi512_ps(neg_inf_bits));
-    result = _mm512_mask_mov_ps(result, pos_inf_mask, _mm512_castsi512_ps(inf_bits));
+    daie_vec_f32 result = daie_log2_unsafe_impl(x);
+    daie_vec_f32 subnormal_result =
+        vsubq_f32(daie_log2_unsafe_impl(vmulq_f32(x, vdupq_n_f32(8388608.0f))),
+                  vdupq_n_f32(23.0f));
+    result = daie_select_f32(valid_subnormal_input_mask, subnormal_result, result);
+    result = daie_select_f32(invalid_mask, vreinterpretq_f32_u32(vdupq_n_u32(0x7FC00000u)), result);
+    result = daie_select_f32(zero_mask, vreinterpretq_f32_u32(vdupq_n_u32(0xFF800000u)), result);
+    result = daie_select_f32(pos_inf_mask, vreinterpretq_f32_u32(inf_bits), result);
     return result;
 }
 
-__m512 daie_ln(__m512 x) {
-    return _mm512_mul_ps(daie_log2(x), _mm512_set1_ps(0.6931471805599453f));
+daie_vec_f32 daie_ln(daie_vec_f32 x) {
+    return vmulq_f32(daie_log2(x), vdupq_n_f32(0.6931471805599453f));
 }
 
-__m512 daie_log10(__m512 x) {
-    return _mm512_mul_ps(daie_log2(x), _mm512_set1_ps(0.3010299956639812f));
+daie_vec_f32 daie_log10(daie_vec_f32 x) {
+    return vmulq_f32(daie_log2(x), vdupq_n_f32(0.3010299956639812f));
 }
 
-DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_exp2_finite_core_impl(daie_vec_f32 x) {
     // Per-grade winners from Polynomials/exp_fit.ipynb candidate fits.
     // Selection: minimum max ULP, tie-break minimum mean ULP, evaluated
     // through the full reconstruction ldexp(P(f), k) on float32 inputs
     // across x in [-10, 10].
 #if DAIE_EXP2_POLY_GRADE == 2
     // MinMax ULP loss (max ULP 1.98e+04, mean ULP 1.26e+04)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.000836353724743f),
         DAIE_ZMM_CONST(0.7035694388244741f),
         DAIE_ZMM_CONST(0.23693439403334715f),
     };
 #elif DAIE_EXP2_POLY_GRADE == 3
     // MinMax ULP loss (max ULP 940, mean ULP 556)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.9999470637628334f),
         DAIE_ZMM_CONST(0.6933140673942688f),
         DAIE_ZMM_CONST(0.24251632423254268f),
@@ -484,7 +545,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 4
     // MinMax ULP loss (max ULP 30, mean ULP 19.3)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.9999983692773343f),
         DAIE_ZMM_CONST(0.6931215842233303f),
         DAIE_ZMM_CONST(0.24025921836718736f),
@@ -493,7 +554,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 5
     // Relative Error loss (max ULP 2, mean ULP 0.479)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.0000000491573167f),
         DAIE_ZMM_CONST(0.6931470024910387f),
         DAIE_ZMM_CONST(0.24022224318570823f),
@@ -503,7 +564,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 6
     // ULP Norm loss (max ULP 1, mean ULP 0.0125)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.0000000009205865f),
         DAIE_ZMM_CONST(0.6931471987867075f),
         DAIE_ZMM_CONST(0.24022645473518137f),
@@ -514,7 +575,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 7
     // Standard L2 loss (max ULP 1, mean ULP 0.00638)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.999999999971843f),
         DAIE_ZMM_CONST(0.6931471805498189f),
         DAIE_ZMM_CONST(0.2402265110130021f),
@@ -526,7 +587,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 8
     // MinMax ULP loss (max ULP 1, mean ULP 0.00634)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.0000000000000067f),
         DAIE_ZMM_CONST(0.6931471805636874f),
         DAIE_ZMM_CONST(0.24022650706906284f),
@@ -539,7 +600,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 9
     // Standard L2 loss (max ULP 1, mean ULP 0.00644)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(1.0000000000000093f),
         DAIE_ZMM_CONST(0.6931471805599485f),
         DAIE_ZMM_CONST(0.24022650695703002f),
@@ -553,7 +614,7 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
     };
 #elif DAIE_EXP2_POLY_GRADE == 10
     // Standard L2 loss (max ULP 1, mean ULP 0.00644)
-    static const __m512 coeffs[] = {
+    static const daie_vec_f32 coeffs[] = {
         DAIE_ZMM_CONST(0.9999999999999994f),
         DAIE_ZMM_CONST(0.6931471805599496f),
         DAIE_ZMM_CONST(0.2402265069592007f),
@@ -570,245 +631,193 @@ DAIE_ALWAYS_INLINE __m512 daie_exp2_finite_core_impl(__m512 x) {
 #error "Unsupported DAIE_EXP2_POLY_GRADE"
 #endif
 
-    __m512i n_i = _mm512_cvt_roundps_epi32(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
-    __m512 n_f = _mm512_cvtepi32_ps(n_i);
-    __m512 f = _mm512_sub_ps(x, n_f);
+    daie_vec_u32 n_i = daie_round_nearest_i32(x);
+    daie_vec_f32 n_f = daie_i32_to_f32(n_i);
+    daie_vec_f32 f = vsubq_f32(x, n_f);
 
-    __m512 y = daie_horner(f, coeffs, DAIE_ARRAY_LEN(coeffs));
+    daie_vec_f32 y = daie_horner(f, coeffs, DAIE_ARRAY_LEN(coeffs));
 
-    __m512 two_to_n = _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_add_epi32(n_i,
-                                                                              _mm512_set1_epi32(127)),
+    daie_vec_f32 two_to_n = vreinterpretq_f32_u32(daie_slli_u32(vaddq_u32(n_i,
+                                                                              vdupq_n_u32(127)),
                                                             23));
-    __m512 result = _mm512_mul_ps(two_to_n, y);
+    daie_vec_f32 result = vmulq_f32(two_to_n, y);
     return result;
 }
 
-__m512 daie_exp2_finite_core(__m512 x) {
+daie_vec_f32 daie_exp2_finite_core(daie_vec_f32 x) {
     return daie_exp2_finite_core_impl(x);
 }
 
-__m512 daie_exp2_unsafe(__m512 x) {
+daie_vec_f32 daie_exp2_unsafe(daie_vec_f32 x) {
     return daie_exp2_finite_core_impl(x);
 }
 
-__m512 daie_exp_unsafe(__m512 x) {
-    return daie_exp2_finite_core_impl(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
+daie_vec_f32 daie_exp_unsafe(daie_vec_f32 x) {
+    return daie_exp2_finite_core_impl(vmulq_f32(x, vdupq_n_f32(LOG2_E)));
 }
 
-/* Tiny scalar reimplementation of exp2_finite_core for the slow-path patch.
- * Same polynomial as the vector core (DAIE_EXP2_POLY_GRADE == 6 by default);
- * used inline so the safe-wrapper patch needs no libm call. */
-DAIE_ALWAYS_INLINE float scalar_exp2_core(float x) {
-    int n_i = (int)__builtin_lrintf(x);            /* round-to-nearest */
-    float n_f = (float)n_i;
-    float f = x - n_f;
-#if DAIE_EXP2_POLY_GRADE == 6
-    float y = 0.00015298072886107543f;
-    y = __builtin_fmaf(y, f, 0.0013394642556774307f);
-    y = __builtin_fmaf(y, f, 0.009618644332551298f);
-    y = __builtin_fmaf(y, f, 0.055503426375677956f);
-    y = __builtin_fmaf(y, f, 0.24022645473518137f);
-    y = __builtin_fmaf(y, f, 0.6931471987867075f);
-    y = __builtin_fmaf(y, f, 1.0000000009205865f);
-#else
-#error "scalar_exp2_core only inlined for DAIE_EXP2_POLY_GRADE == 6"
-#endif
-    union { uint32_t u; float f; } two_to_n;
-    two_to_n.u = (uint32_t)(n_i + 127) << 23;
-    return y * two_to_n.f;
-}
+daie_vec_f32 daie_exp2(daie_vec_f32 x) {
+    daie_vec_f32 result = daie_exp2_finite_core_impl(x);
 
-/*
- * exp2 safe wrapper, scalar if-statement patch flavor (no libm).
- *
- * Hot path is just the unsafe core. On the rare slow vector we store, walk
- * the lanes, and replace each flagged lane with an explicit branch:
- *   NaN, +-Inf, exact overflow / underflow => constant
- *   subnormal_output (x in (-150, -126))   => scalar_exp2_core(x+24)*2^-24
- *   high_boundary   (x in [127.5, 128))    => scalar_exp2_core(x-1)*2
- * No libm. The polynomial is identical to the vector core; the only cost is
- * the per-lane FMA chain.
- */
-__m512 daie_exp2(__m512 x) {
-    const __m512i exp_mask  = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits  = _mm512_set1_epi32(0x7F800000u);
+    uint32x4_t xi = vreinterpretq_u32_f32(x);
+    uint32x4_t exp_bits = vandq_u32(xi, vdupq_n_u32(0x7F800000u));
+    uint32x4_t mant_bits = vandq_u32(xi, vdupq_n_u32(0x007FFFFFu));
 
-    __m512i xi = _mm512_castps_si512(x);
-    __m512i exp_bits  = _mm512_and_si512(xi, exp_mask);
-    __m512i mant_bits = _mm512_and_si512(xi, mant_mask);
+    daie_mask32 nan_mask = daie_m_and(daie_u32_eq(exp_bits, vdupq_n_u32(0x7F800000u)),
+                                      daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+    daie_mask32 uf_mask = daie_f32_le(x, vdupq_n_f32(-150.0f));
+    daie_mask32 of_mask = daie_f32_ge(x, vdupq_n_f32(128.0f));
+    daie_mask32 subnormal_output_mask =
+        daie_m_and(daie_f32_lt(x, vdupq_n_f32(-126.0f)), daie_m_not(uf_mask));
+    daie_mask32 high_boundary_mask =
+        daie_m_and(daie_f32_ge(x, vdupq_n_f32(127.5f)), daie_m_not(of_mask));
 
-    __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
-                         _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 subnormal_input_mask =
-        _mm512_cmpeq_epi32_mask(exp_bits, _mm512_setzero_si512()) &
-        _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
-    __mmask16 uf_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(-150.0f), _CMP_LE_OQ);
-    __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(128.0f),  _CMP_GE_OQ);
-    __mmask16 subnormal_output_mask =
-        _mm512_cmp_ps_mask(x, _mm512_set1_ps(-126.0f), _CMP_LT_OQ) & ~uf_mask;
-    __mmask16 high_boundary_mask =
-        _mm512_cmp_ps_mask(x, _mm512_set1_ps(127.5f),  _CMP_GE_OQ) & ~of_mask;
+    daie_mask32 correction_mask = daie_m_or(subnormal_output_mask, high_boundary_mask);
+    daie_vec_f32 input_shift = vdupq_n_f32(0.0f);
+    input_shift = daie_select_f32(subnormal_output_mask, vdupq_n_f32(24.0f), input_shift);
+    input_shift = daie_select_f32(high_boundary_mask, vdupq_n_f32(-1.0f), input_shift);
+    daie_vec_f32 output_scale = vdupq_n_f32(1.0f);
+    output_scale = daie_select_f32(subnormal_output_mask,
+                                   vdupq_n_f32(5.9604644775390625e-08f),
+                                   output_scale);
+    output_scale = daie_select_f32(high_boundary_mask, vdupq_n_f32(2.0f), output_scale);
+    daie_vec_f32 correction_x = daie_select_f32(correction_mask,
+                                          vaddq_f32(x, input_shift),
+                                          vdupq_n_f32(0.0f));
+    daie_vec_f32 correction_result =
+        vmulq_f32(daie_exp2_finite_core_impl(correction_x), output_scale);
 
-    __mmask16 slow_mask = nan_mask | subnormal_input_mask | uf_mask | of_mask |
-                          subnormal_output_mask | high_boundary_mask;
-    if (slow_mask == 0) {
-        return daie_exp2_finite_core_impl(x);
-    }
-
-    __m512 result = daie_exp2_finite_core_impl(x);
-    float xbuf[DAIE_VECTOR_SIZE] __attribute__((aligned(64)));
-    float ybuf[DAIE_VECTOR_SIZE] __attribute__((aligned(64)));
-    _mm512_storeu_ps(xbuf, x);
-    _mm512_storeu_ps(ybuf, result);
-
-    for (unsigned i = 0; i < DAIE_VECTOR_SIZE; ++i) {
-        if (!(slow_mask & (1u << i))) continue;
-        float xv = xbuf[i];
-        float yv;
-        if (xv != xv) {
-            yv = xv;                                /* NaN passthrough */
-        } else if (xv >= 128.0f) {
-            yv = __builtin_inff();                  /* overflow / +Inf */
-        } else if (xv <= -150.0f) {
-            yv = 0.0f;                              /* underflow / -Inf */
-        } else if (xv < -126.0f) {
-            /* subnormal output: shift +24, recompute, scale by 2^-24 */
-            yv = scalar_exp2_core(xv + 24.0f) * 5.9604644775390625e-08f;
-        } else if (xv >= 127.5f) {
-            /* high boundary [127.5, 128): shift -1, recompute, scale by 2 */
-            yv = scalar_exp2_core(xv - 1.0f) * 2.0f;
-        } else {
-            /* subnormal input: 2^tiny ~= 1; fall back to core which is fine here */
-            yv = scalar_exp2_core(xv);
-        }
-        ybuf[i] = yv;
-    }
-    return _mm512_loadu_ps(ybuf);
-}
-
-__m512 daie_exp(__m512 x) {
-    return daie_exp2(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
-}
-
-__m512 daie_exp10(__m512 x) {
-    return daie_exp2(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_10)));
-}
-
-__m512 daie_pow(__m512 base, __m512 exp) {
-    const __m512 zero = _mm512_setzero_ps();
-    const __m512 one = _mm512_set1_ps(1.0f);
-    const __m512i abs_mask = _mm512_set1_epi32(0x7FFFFFFFu);
-    const __m512i exp_bits_mask = _mm512_set1_epi32(0x7F800000u);
-    const __m512i mant_mask = _mm512_set1_epi32(0x007FFFFFu);
-    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
-    const __m512i neg_inf_bits = _mm512_set1_epi32(0xFF800000u);
-    const __m512i nan_bits = _mm512_set1_epi32(0x7FC00000u);
-
-    __m512i base_i = _mm512_castps_si512(base);
-    __m512i exp_i = _mm512_castps_si512(exp);
-    __m512i base_abs = _mm512_and_si512(base_i, abs_mask);
-    __m512i exp_abs = _mm512_and_si512(exp_i, abs_mask);
-    __m512i base_exp = _mm512_and_si512(base_i, exp_bits_mask);
-    __m512i exp_exp = _mm512_and_si512(exp_i, exp_bits_mask);
-    __m512i base_mant = _mm512_and_si512(base_i, mant_mask);
-    __m512i exp_mant = _mm512_and_si512(exp_i, mant_mask);
-
-    __mmask16 base_pos_inf = _mm512_cmpeq_epi32_mask(base_i, inf_bits);
-    __mmask16 exp_pos_inf = _mm512_cmpeq_epi32_mask(exp_i, inf_bits);
-    __mmask16 exp_neg_inf = _mm512_cmpeq_epi32_mask(exp_i, neg_inf_bits);
-    __mmask16 nan_mask = (_mm512_cmpeq_epi32_mask(base_exp, inf_bits) &
-                          _mm512_cmpneq_epi32_mask(base_mant, _mm512_setzero_si512())) |
-                         (_mm512_cmpeq_epi32_mask(exp_exp, inf_bits) &
-                          _mm512_cmpneq_epi32_mask(exp_mant, _mm512_setzero_si512()));
-    __mmask16 zero_base = _mm512_cmpeq_epi32_mask(base_abs, _mm512_setzero_si512());
-    __mmask16 zero_exp = _mm512_cmpeq_epi32_mask(exp_abs, _mm512_setzero_si512());
-    __mmask16 neg_base = _mm512_cmp_ps_mask(base, zero, _CMP_LT_OQ) & ~zero_base;
-    __mmask16 pos_exp = _mm512_cmp_ps_mask(exp, zero, _CMP_GT_OQ);
-    __mmask16 neg_exp = _mm512_cmp_ps_mask(exp, zero, _CMP_LT_OQ);
-    __mmask16 one_base = _mm512_cmp_ps_mask(base, one, _CMP_EQ_OQ);
-    __mmask16 gt_one_base = _mm512_cmp_ps_mask(base, one, _CMP_GT_OQ);
-    __mmask16 between_zero_one = _mm512_cmp_ps_mask(base, zero, _CMP_GT_OQ) &
-                                 _mm512_cmp_ps_mask(base, one, _CMP_LT_OQ);
-
-    __mmask16 invalid_mask = nan_mask | neg_base;
-    __mmask16 zero_result_mask = (zero_base & pos_exp) |
-                                 (base_pos_inf & neg_exp) |
-                                 (exp_pos_inf & between_zero_one) |
-                                 (exp_neg_inf & gt_one_base);
-    __mmask16 inf_result_mask = (zero_base & neg_exp) |
-                                (base_pos_inf & pos_exp) |
-                                (exp_pos_inf & gt_one_base) |
-                                (exp_neg_inf & between_zero_one);
-    // (exp_inf_mask & one_base) is a subset of one_base, drop it.
-    __mmask16 one_result_mask = zero_exp | one_base;
-    __mmask16 special_mask = invalid_mask | zero_result_mask | inf_result_mask | one_result_mask;
-
-    __m512 base_safe = _mm512_mask_mov_ps(base, special_mask, one);
-    __m512 exp_safe = _mm512_mask_mov_ps(exp, special_mask, zero);
-    __m512 result = daie_exp2(_mm512_mul_ps(exp_safe, daie_log2(base_safe)));
-
-    result = _mm512_mask_mov_ps(result, invalid_mask, _mm512_castsi512_ps(nan_bits));
-    result = _mm512_mask_mov_ps(result, zero_result_mask, zero);
-    result = _mm512_mask_mov_ps(result, inf_result_mask, _mm512_castsi512_ps(inf_bits));
-    result = _mm512_mask_mov_ps(result, one_result_mask, one);
+    result = daie_select_f32(correction_mask, correction_result, result);
+    result = daie_select_f32(uf_mask, vdupq_n_f32(0.0f), result);
+    result = daie_select_f32(of_mask, vreinterpretq_f32_u32(vdupq_n_u32(0x7F800000u)), result);
+    result = daie_select_f32(nan_mask, x, result);
     return result;
 }
 
-__m512 daie_sigmoid_unsafe(__m512 x) {
-    __m512 zero = _mm512_setzero_ps();
-    __m512 one = _mm512_set1_ps(1.0f);
-    __mmask16 pos_mask = _mm512_cmp_ps_mask(x, zero, _CMP_GE_OQ);
-    __m512 neg_x = _mm512_sub_ps(zero, x);
-    __m512 abs_x = _mm512_mask_blend_ps(pos_mask, neg_x, x);
-    __m512 exp_neg_abs = daie_exp2_finite_core_impl(_mm512_mul_ps(_mm512_sub_ps(zero, abs_x),
-                                                                    _mm512_set1_ps(LOG2_E)));
-    __m512 denom = _mm512_add_ps(one, exp_neg_abs);
-    __m512 pos_branch = daie_inv_unsafe_impl(denom);
-    __m512 neg_branch = _mm512_mul_ps(exp_neg_abs, pos_branch);
-    return _mm512_mask_blend_ps(pos_mask, neg_branch, pos_branch);
+daie_vec_f32 daie_exp(daie_vec_f32 x) {
+    return daie_exp2(vmulq_f32(x, vdupq_n_f32(LOG2_E)));
 }
 
-__m512 daie_softplus_unsafe(__m512 x) {
-    __m512 zero = _mm512_setzero_ps();
-    __m512 one = _mm512_set1_ps(1.0f);
-    __mmask16 pos_mask = _mm512_cmp_ps_mask(x, zero, _CMP_GE_OQ);
-    __m512 neg_x = _mm512_sub_ps(zero, x);
-    __m512 abs_x = _mm512_mask_blend_ps(pos_mask, neg_x, x);
-    __m512 max_x_zero = _mm512_mask_blend_ps(pos_mask, zero, x);
-    __m512 exp_neg_abs = daie_exp2_finite_core_impl(_mm512_mul_ps(_mm512_sub_ps(zero, abs_x),
-                                                                    _mm512_set1_ps(LOG2_E)));
-    __m512 log_arg = _mm512_add_ps(one, exp_neg_abs);
-    return _mm512_add_ps(max_x_zero,
-                         _mm512_mul_ps(daie_log2_unsafe_impl(log_arg),
-                                       _mm512_set1_ps(0.6931471805599453f)));
+daie_vec_f32 daie_exp10(daie_vec_f32 x) {
+    return daie_exp2(vmulq_f32(x, vdupq_n_f32(LOG2_10)));
 }
 
-__m512 daie_elu_unsafe(__m512 x) {
-    __m512 zero = _mm512_setzero_ps();
-    __mmask16 pos_mask = _mm512_cmp_ps_mask(x, zero, _CMP_GT_OQ);
-    __m512 exp_x = daie_exp2_finite_core_impl(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
-    __m512 neg_branch = _mm512_sub_ps(exp_x, _mm512_set1_ps(1.0f));
-    return _mm512_mask_blend_ps(pos_mask, neg_branch, x);
+daie_vec_f32 daie_pow(daie_vec_f32 base, daie_vec_f32 exp) {
+    const daie_vec_f32 zero = vdupq_n_f32(0.0f);
+    const daie_vec_f32 one = vdupq_n_f32(1.0f);
+    const uint32x4_t abs_mask = vdupq_n_u32(0x7FFFFFFFu);
+    const uint32x4_t exp_bits_mask = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t mant_mask = vdupq_n_u32(0x007FFFFFu);
+    const uint32x4_t inf_bits = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t neg_inf_bits = vdupq_n_u32(0xFF800000u);
+
+    uint32x4_t base_i = vreinterpretq_u32_f32(base);
+    uint32x4_t exp_i = vreinterpretq_u32_f32(exp);
+    uint32x4_t base_abs = vandq_u32(base_i, abs_mask);
+    uint32x4_t exp_abs = vandq_u32(exp_i, abs_mask);
+    uint32x4_t base_exp = vandq_u32(base_i, exp_bits_mask);
+    uint32x4_t exp_exp = vandq_u32(exp_i, exp_bits_mask);
+    uint32x4_t base_mant = vandq_u32(base_i, mant_mask);
+    uint32x4_t exp_mant = vandq_u32(exp_i, mant_mask);
+
+    daie_mask32 base_pos_inf = daie_u32_eq(base_i, inf_bits);
+    daie_mask32 exp_pos_inf = daie_u32_eq(exp_i, inf_bits);
+    daie_mask32 exp_neg_inf = daie_u32_eq(exp_i, neg_inf_bits);
+    daie_mask32 nan_mask =
+        daie_m_or(daie_m_and(daie_u32_eq(base_exp, inf_bits),
+                             daie_u32_ne(base_mant, vdupq_n_u32(0))),
+                  daie_m_and(daie_u32_eq(exp_exp, inf_bits),
+                             daie_u32_ne(exp_mant, vdupq_n_u32(0))));
+    daie_mask32 zero_base = daie_u32_eq(base_abs, vdupq_n_u32(0));
+    daie_mask32 zero_exp = daie_u32_eq(exp_abs, vdupq_n_u32(0));
+    daie_mask32 neg_base = daie_m_and(daie_f32_lt(base, zero), daie_m_not(zero_base));
+    daie_mask32 pos_exp = daie_f32_gt(exp, zero);
+    daie_mask32 neg_exp = daie_f32_lt(exp, zero);
+    daie_mask32 one_base = daie_f32_eq(base, one);
+    daie_mask32 gt_one_base = daie_f32_gt(base, one);
+    daie_mask32 between_zero_one = daie_m_and(daie_f32_gt(base, zero),
+                                              daie_f32_lt(base, one));
+
+    daie_mask32 invalid_mask = daie_m_or(nan_mask, neg_base);
+    daie_mask32 zero_result_mask =
+        daie_m_or(daie_m_or(daie_m_and(zero_base, pos_exp),
+                            daie_m_and(base_pos_inf, neg_exp)),
+                  daie_m_or(daie_m_and(exp_pos_inf, between_zero_one),
+                            daie_m_and(exp_neg_inf, gt_one_base)));
+    daie_mask32 inf_result_mask =
+        daie_m_or(daie_m_or(daie_m_and(zero_base, neg_exp),
+                            daie_m_and(base_pos_inf, pos_exp)),
+                  daie_m_or(daie_m_and(exp_pos_inf, gt_one_base),
+                            daie_m_and(exp_neg_inf, between_zero_one)));
+    daie_mask32 one_result_mask = daie_m_or(zero_exp, one_base);
+    daie_mask32 special_mask = daie_m_or(daie_m_or(invalid_mask, zero_result_mask),
+                                         daie_m_or(inf_result_mask, one_result_mask));
+
+    daie_vec_f32 base_safe = daie_select_f32(special_mask, one, base);
+    daie_vec_f32 exp_safe = daie_select_f32(special_mask, zero, exp);
+    daie_vec_f32 result = daie_exp2(vmulq_f32(exp_safe, daie_log2(base_safe)));
+
+    result = daie_select_f32(invalid_mask, vreinterpretq_f32_u32(vdupq_n_u32(0x7FC00000u)), result);
+    result = daie_select_f32(zero_result_mask, zero, result);
+    result = daie_select_f32(inf_result_mask, vreinterpretq_f32_u32(inf_bits), result);
+    result = daie_select_f32(one_result_mask, one, result);
+    return result;
 }
 
-__m512 sdaie_elu_unsafe(__m512 x) {
-    const __m512 alpha = _mm512_set1_ps(1.6732632423543772f);
-    const __m512 lambda = _mm512_set1_ps(1.0507009873554805f);
-    __m512 zero = _mm512_setzero_ps();
-    __mmask16 pos_mask = _mm512_cmp_ps_mask(x, zero, _CMP_GT_OQ);
-    __m512 exp_x = daie_exp2_finite_core_impl(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
-    __m512 elu_neg = _mm512_mul_ps(_mm512_sub_ps(exp_x, _mm512_set1_ps(1.0f)), alpha);
-    __m512 elu_out = _mm512_mask_blend_ps(pos_mask, elu_neg, x);
-    return _mm512_mul_ps(elu_out, lambda);
+daie_vec_f32 daie_sigmoid_unsafe(daie_vec_f32 x) {
+    daie_vec_f32 zero = vdupq_n_f32(0.0f);
+    daie_vec_f32 one = vdupq_n_f32(1.0f);
+    daie_mask32 pos_mask = daie_f32_ge(x, zero);
+    daie_vec_f32 neg_x = vsubq_f32(zero, x);
+    daie_vec_f32 abs_x = daie_select_f32(pos_mask, x, neg_x);
+    daie_vec_f32 exp_neg_abs = daie_exp2_finite_core_impl(vmulq_f32(vsubq_f32(zero, abs_x),
+                                                                    vdupq_n_f32(LOG2_E)));
+    daie_vec_f32 denom = vaddq_f32(one, exp_neg_abs);
+    daie_vec_f32 pos_branch = daie_inv_unsafe_impl(denom);
+    daie_vec_f32 neg_branch = vmulq_f32(exp_neg_abs, pos_branch);
+    return daie_select_f32(pos_mask, pos_branch, neg_branch);
 }
 
-__m512 vector_daie_inv(__m512 x) { return daie_inv(x); }
-__m512 vector_daie_div(__m512 a, __m512 b) { return daie_div(a, b); }
-__m512 vector_daie_log2(__m512 x) { return daie_log2(x); }
-__m512 vector_daie_ln(__m512 x) { return daie_ln(x); }
-__m512 vector_daie_log10(__m512 x) { return daie_log10(x); }
-__m512 vector_daie_exp2(__m512 x) { return daie_exp2(x); }
-__m512 vector_daie_exp(__m512 x) { return daie_exp(x); }
-__m512 vector_daie_exp10(__m512 x) { return daie_exp10(x); }
-__m512 vector_daie_pow(__m512 base, __m512 exp) { return daie_pow(base, exp); }
+daie_vec_f32 daie_softplus_unsafe(daie_vec_f32 x) {
+    daie_vec_f32 zero = vdupq_n_f32(0.0f);
+    daie_vec_f32 one = vdupq_n_f32(1.0f);
+    daie_mask32 pos_mask = daie_f32_ge(x, zero);
+    daie_vec_f32 neg_x = vsubq_f32(zero, x);
+    daie_vec_f32 abs_x = daie_select_f32(pos_mask, x, neg_x);
+    daie_vec_f32 max_x_zero = daie_select_f32(pos_mask, x, zero);
+    daie_vec_f32 exp_neg_abs = daie_exp2_finite_core_impl(vmulq_f32(vsubq_f32(zero, abs_x),
+                                                                    vdupq_n_f32(LOG2_E)));
+    daie_vec_f32 log_arg = vaddq_f32(one, exp_neg_abs);
+    return vaddq_f32(max_x_zero,
+                         vmulq_f32(daie_log2_unsafe_impl(log_arg),
+                                       vdupq_n_f32(0.6931471805599453f)));
+}
+
+daie_vec_f32 daie_elu_unsafe(daie_vec_f32 x) {
+    daie_vec_f32 zero = vdupq_n_f32(0.0f);
+    daie_mask32 pos_mask = daie_f32_gt(x, zero);
+    daie_vec_f32 exp_x = daie_exp2_finite_core_impl(vmulq_f32(x, vdupq_n_f32(LOG2_E)));
+    daie_vec_f32 neg_branch = vsubq_f32(exp_x, vdupq_n_f32(1.0f));
+    return daie_select_f32(pos_mask, x, neg_branch);
+}
+
+daie_vec_f32 sdaie_elu_unsafe(daie_vec_f32 x) {
+    const daie_vec_f32 alpha = vdupq_n_f32(1.6732632423543772f);
+    const daie_vec_f32 lambda = vdupq_n_f32(1.0507009873554805f);
+    daie_vec_f32 zero = vdupq_n_f32(0.0f);
+    daie_mask32 pos_mask = daie_f32_gt(x, zero);
+    daie_vec_f32 exp_x = daie_exp2_finite_core_impl(vmulq_f32(x, vdupq_n_f32(LOG2_E)));
+    daie_vec_f32 elu_neg = vmulq_f32(vsubq_f32(exp_x, vdupq_n_f32(1.0f)), alpha);
+    daie_vec_f32 elu_out = daie_select_f32(pos_mask, x, elu_neg);
+    return vmulq_f32(elu_out, lambda);
+}
+
+daie_vec_f32 vector_daie_inv(daie_vec_f32 x) { return daie_inv(x); }
+daie_vec_f32 vector_daie_div(daie_vec_f32 a, daie_vec_f32 b) { return daie_div(a, b); }
+daie_vec_f32 vector_daie_log2(daie_vec_f32 x) { return daie_log2(x); }
+daie_vec_f32 vector_daie_ln(daie_vec_f32 x) { return daie_ln(x); }
+daie_vec_f32 vector_daie_log10(daie_vec_f32 x) { return daie_log10(x); }
+daie_vec_f32 vector_daie_exp2(daie_vec_f32 x) { return daie_exp2(x); }
+daie_vec_f32 vector_daie_exp(daie_vec_f32 x) { return daie_exp(x); }
+daie_vec_f32 vector_daie_exp10(daie_vec_f32 x) { return daie_exp10(x); }
+daie_vec_f32 vector_daie_pow(daie_vec_f32 base, daie_vec_f32 exp) { return daie_pow(base, exp); }

@@ -77,7 +77,7 @@ void hwy_fastlog2_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::FastLog2(d, v); });
 }
 
-// 1/x : accurate = platform fp32 division; fast = SIMD reciprocal estimate
+// Reciprocal baseline: accurate = platform fp32 division; fast = SIMD estimate
 // (vrecpe / vrcp14ps) refined by one Newton-Raphson step.
 void hwy_inv_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) {
