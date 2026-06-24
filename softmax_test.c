@@ -7,7 +7,7 @@
  * bf16 builds) in fp64 accumulation.
  *
  * Candidates: stable softmax built with each DAIE exp variant (safe + unsafe)
- * plus SLEEF expf u10 and Highway Exp/FastExp when available.
+ * plus SLEEF u35/u10 exponential candidates and Highway Exp/FastExp when available.
  *
  * Outputs:
  *   - results/softmax_entropy.csv: one row per (machine, isa, precision,
@@ -155,12 +155,23 @@ static __m512 ref_exp_vec(__m512 x) {
 }
 
 #if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u && !defined(DAIE_PRECISION_BF16)
+#define SLEEF_LOG2_E 1.44269504088896340736f
+/* SLEEF exposes exp2f u35, not expf u35; compose exp(x) via exp2(x * log2(e)). */
+static __m512 sleef_exp_u35(__m512 x) {
+    return Sleef_exp2f16_u35avx512f(_mm512_mul_ps(x, _mm512_set1_ps(SLEEF_LOG2_E)));
+}
 static __m512 sleef_exp_u10(__m512 x) { return Sleef_expf16_u10avx512f(x); }
 #define DAIE_HAS_SLEEF 1
+#define SLEEF_EXP_U35_NAME "Sleef_exp2f16_u35avx512f_log2e"
 #define SLEEF_EXP_U10_NAME "Sleef_expf16_u10avx512f"
 #elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u && !defined(DAIE_PRECISION_BF16)
+#define SLEEF_LOG2_E 1.44269504088896340736f
+static __m512 sleef_exp_u35(__m512 x) {
+    return Sleef_exp2f4_u35advsimd(_mm512_mul_ps(x, _mm512_set1_ps(SLEEF_LOG2_E)));
+}
 static __m512 sleef_exp_u10(__m512 x) { return Sleef_expf4_u10advsimd(x); }
 #define DAIE_HAS_SLEEF 1
+#define SLEEF_EXP_U35_NAME "Sleef_exp2f4_u35advsimd_log2e"
 #define SLEEF_EXP_U10_NAME "Sleef_expf4_u10advsimd"
 #endif
 
@@ -178,6 +189,7 @@ static int build_candidates(candidate_t *out) {
     out[n++] = (candidate_t){DAIE_EXP_SAFE_NAME,  "daie",  "safe",      DAIE_EXP_SAFE};
     out[n++] = (candidate_t){DAIE_EXP_UNSAFE_NAME,"daie",  "unsafe",    DAIE_EXP_UNSAFE};
 #if defined(DAIE_HAS_SLEEF)
+    out[n++] = (candidate_t){SLEEF_EXP_U35_NAME, "sleef", "u35", sleef_exp_u35};
     out[n++] = (candidate_t){SLEEF_EXP_U10_NAME, "sleef", "u10", sleef_exp_u10};
 #endif
 #if defined(DAIE_HAS_HIGHWAY)
