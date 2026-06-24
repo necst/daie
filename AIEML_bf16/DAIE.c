@@ -326,25 +326,22 @@ DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<b
 
     auto xi = as_int16(x);
 
-    // Core implementation
-    aie::vector<int16_t, 32> exp_int = get_exp_i(xi);
-
+    /* Highway-style bit-trick range reduction onto [0.75, 1.5).
+     * For bf16: add 0x0040 (= bits(1.0) - bits(0.75)) so the top
+     * mantissa bit carries into the exponent field exactly when the
+     * unreduced mantissa is in [1.5, 2.0); reattach with bits(0.75)
+     * = 0x3F40 (additive). Replaces compare + select + bf16 multiply. */
     aie::vector<int16_t, 32> m_int = aie::bit_or(
         get_mant_i(xi),
         aie::broadcast<int16_t, 32>(0x3F80));
-    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int);
-
-    // Range adjustment
-    auto mask = aie_ge_fast_scalar(m, (bfloat16)1.5f);
-
-    aie::vector<bfloat16, 32> m_half = aie::mul(m, (bfloat16)0.5f);
-    aie::vector<int16_t, 32> m_int_scaled = aie::select(
-        m_int,
-        aie::vector_cast<int16_t>(m_half),
-        mask);
-    m = aie::vector_cast<bfloat16>(m_int_scaled);
-
-    exp_int = aie::select(exp_int, aie::add(exp_int, (int16_t)1), mask);
+    aie::vector<int16_t, 32> m_shifted = aie::add(m_int, (int16_t)0x0040);
+    aie::vector<int16_t, 32> exp_int = aie::add(
+        get_exp_i(xi),
+        aie::sub(aie::downshift(m_shifted, 7), (int16_t)127));
+    aie::vector<int16_t, 32> m_int_scaled = aie::add(
+        aie::bit_and(m_shifted, aie::broadcast<int16_t, 32>(0x007F)),
+        aie::broadcast<int16_t, 32>(0x3F40));
+    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int_scaled);
 
     aie::vector<bfloat16, 32> m1 = aie::sub(m, (bfloat16)1.125f);
     aie::vector<bfloat16, 32> m2 = aie::sub(m, (bfloat16)1.0f);

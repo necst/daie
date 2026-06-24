@@ -7,7 +7,7 @@
  * bf16 builds) in fp64 accumulation.
  *
  * Candidates: stable softmax built with each DAIE exp variant (safe + unsafe)
- * and SLEEF expf u10 when available at the active vector width.
+ * plus SLEEF expf u10 and Highway Exp/FastExp when available.
  *
  * Outputs:
  *   - results/softmax_entropy.csv: one row per (machine, isa, precision,

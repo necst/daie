@@ -6,8 +6,8 @@
  * Reference: H = -sum_i p_i * log2(p_i) computed with scalar libm log2f
  * (rounded to bf16 in bf16 builds) in fp64 accumulation.
  *
- * Candidates: DAIE log2 (safe + unsafe) and SLEEF log2 (u35, u10) when
- * available at the active vector width.
+ * Candidates: DAIE log2 (safe + unsafe) plus SLEEF log2 (u35, u10) and
+ * Highway Log2/FastLog2 when available.
  *
  * Output: results/softmax_entropy.csv with workload=entropy.
  *
@@ -118,7 +118,7 @@ static double elapsed_seconds(const struct timespec *a,
 /* ------------------------------------------------------------------ */
 
 #if defined(DAIE_PRECISION_BF16)
-#define DAIE_LOG2_SAFE   log2_neon_bf16
+#define DAIE_LOG2_SAFE   log2_avx512
 #define DAIE_LOG2_UNSAFE log2_neon_bf16_unsafe
 #define DAIE_LOG2_SAFE_NAME   "log2_neon_bf16"
 #define DAIE_LOG2_UNSAFE_NAME "log2_neon_bf16_unsafe"

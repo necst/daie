@@ -359,24 +359,17 @@ inline aie::vector<bfloat16, 32> log2_aie2_bf16_unsafe(aie::vector<bfloat16, 32>
 
     // Core implementation
     xi = as_int16(x_scaled);
-    aie::vector<int16_t, 32> exp_int = aie::add(get_exp_i(xi), exp_adjust);
-
     aie::vector<int16_t, 32> m_int = aie::bit_or(
         get_mant_i(xi),
         aie::broadcast<int16_t, 32>(0x3F80));
-    aie::vector<bfloat16, 32> m = get_mant(xi);
-
-    // Range adjustment
-    auto mask = aie::ge(m, (bfloat16)1.5f);
-
-    aie::vector<bfloat16, 32> m_half = aie::mul(m, (bfloat16)0.5f);
-    aie::vector<int16_t, 32> m_int_scaled = aie::select(
-        m_int,
-        aie::vector_cast<int16_t>(m_half),
-        mask);
-    m = aie::vector_cast<bfloat16>(m_int_scaled);
-
-    exp_int = aie::select(exp_int, aie::add(exp_int, (int16_t)1), mask);
+    aie::vector<int16_t, 32> m_shifted = aie::add(m_int, (int16_t)0x0040);
+    aie::vector<int16_t, 32> exp_int = aie::add(
+        aie::add(get_exp_i(xi), exp_adjust),
+        aie::sub(aie::downshift(m_shifted, 7), (int16_t)127));
+    aie::vector<int16_t, 32> m_int_scaled = aie::add(
+        aie::bit_and(m_shifted, MANT_MASK_VEC),
+        aie::broadcast<int16_t, 32>(0x3F40));
+    aie::vector<bfloat16, 32> m = aie::vector_cast<bfloat16>(m_int_scaled);
 
     // Degree-4 Horner form for the centered-root fit from log_fit.ipynb.
     aie::vector<bfloat16, 32> m1 = aie::sub(m, (bfloat16)1.125f);

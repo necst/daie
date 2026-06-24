@@ -481,14 +481,22 @@ inline aie::vector<float, 8> log2_aie2_bf16_unsafe(aie::vector<float, 8> x) {
 #error "Unsupported DAIE_LOG2_POLY_GRADE"
 #endif
 
+    /* Highway-style bit-trick range reduction onto [0.75, 1.5).
+     * Add 0x00400000 (= bits(1.0) - bits(0.75)) to the mantissa bits so
+     * the top mantissa bit carries into the exponent field exactly when
+     * the unreduced mantissa is in [1.5, 2.0); the reduced mantissa
+     * is recovered by additive reattach with bits(0.75) = 0x3F400000.
+     * Replaces compare + select + float multiply with three int ops. */
     auto xi = as_int32(x);
-    aie::vector<int32_t, 8> exp_int = get_exp_i(xi);
-    auto m = get_mant(xi);
-
-    auto range_mask = aie::ge(m, 1.5f);
-    auto m_half = aie::mul(m, 0.5f).to_vector<float>();
-    m = aie::select(m, m_half, range_mask);
-    exp_int = aie::select(exp_int, aie::add(exp_int, (int32_t)1), range_mask);
+    auto m_bits = aie::bit_or(aie::bit_and(xi, MANT_MASK_VEC),
+                              aie::broadcast<int32_t, 8>(0x3F800000));
+    auto m_shifted = aie::add(m_bits, (int32_t)0x00400000);
+    aie::vector<int32_t, 8> exp_int = aie::add(
+        get_exp_i(xi),
+        aie::sub(aie::downshift(m_shifted, 23), (int32_t)127));
+    auto m = aie::vector_cast<float>(aie::add(
+        aie::bit_and(m_shifted, MANT_MASK_VEC),
+        aie::broadcast<int32_t, 8>(0x3F400000)));
 
     auto m1 = aie::sub(m, 1.125f);
     auto m2 = aie::sub(m, 1.0f);

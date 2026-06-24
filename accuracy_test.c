@@ -196,9 +196,9 @@ static double elapsed_seconds(const struct timespec *a,
 /* ------------------------------------------------------------------ */
 
 #if defined(DAIE_PRECISION_BF16)
-#define DAIE_INV_SAFE  inv_neon_bf16
-#define DAIE_EXP2_SAFE exp2_neon_bf16
-#define DAIE_LOG2_SAFE log2_neon_bf16
+#define DAIE_INV_SAFE  inv_avx512
+#define DAIE_EXP2_SAFE exp2_avx512
+#define DAIE_LOG2_SAFE log2_avx512
 #define DAIE_INV_UNSAFE  inv_neon_bf16_unsafe
 #define DAIE_EXP2_UNSAFE exp2_neon_bf16_unsafe
 #define DAIE_LOG2_UNSAFE log2_neon_bf16_unsafe
@@ -254,23 +254,27 @@ REF_VEC_FN(ref_inv_vec,  ref_inv_scalar)
 REF_VEC_FN(ref_exp2_vec, ref_exp2_scalar)
 REF_VEC_FN(ref_log2_vec, ref_log2_scalar)
 
-/* "Native" reciprocal: a single hardware vector divide of 1.0 by x, with no
- * Newton-Raphson refinement loop and no library wrapper. This is the apples-
- * to-apples baseline against DAIE's NR-based inv, Highway's Div(1, x), and
- * the reciprocal estimates — it tells you what "just write the obvious
- * code" actually costs on this CPU. */
-#if !defined(DAIE_PRECISION_BF16)
-#if defined(__aarch64__) || defined(__ARM_NEON)
+/* "Native" reciprocal: one hardware fp32 vector divide of 1.0 by x, with no
+ * Newton-Raphson refinement loop and no library wrapper. In bf16 builds we
+ * use the same fp32 divide and round the result back to bf16, matching the
+ * precision of the other bf16 candidates. */
+#if defined(DAIE_PRECISION_BF16) && (defined(__aarch64__) || defined(__ARM_NEON))
+static __m512 native_inv_vec(__m512 x) {
+    return vcvt_bf16_f32(vdivq_f32(vdupq_n_f32(1.0f), vcvt_f32_bf16(x)));
+}
+#define DAIE_NATIVE_INV_NAME "vdivq_f32(1/x) rounded to bf16"
+#define DAIE_HAS_NATIVE_INV 1
+#elif !defined(DAIE_PRECISION_BF16) && (defined(__aarch64__) || defined(__ARM_NEON))
 static __m512 native_inv_vec(__m512 x) {
     return vdivq_f32(vdupq_n_f32(1.0f), x);
 }
-#define DAIE_NATIVE_INV_NAME "vdivq_f32(1, x)"
-#else
+#define DAIE_NATIVE_INV_NAME "vdivq_f32(1/x)"
+#define DAIE_HAS_NATIVE_INV 1
+#elif !defined(DAIE_PRECISION_BF16)
 static __m512 native_inv_vec(__m512 x) {
     return _mm512_div_ps(_mm512_set1_ps(1.0f), x);
 }
-#define DAIE_NATIVE_INV_NAME "_mm512_div_ps(1, x)"
-#endif
+#define DAIE_NATIVE_INV_NAME "_mm512_div_ps(1/x)"
 #define DAIE_HAS_NATIVE_INV 1
 #endif
 
@@ -300,8 +304,8 @@ static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f4_u10advsimd(x); }
 #define DAIE_SLEEF_LOG2_U10_NAME "Sleef_log2f4_u10advsimd"
 #endif
 
-/* Highway candidates. Only fp32 NEON is wired today; AVX-512 mirror is a
- * symmetric copy waiting on a Highway wrap TU for that build. */
+/* Highway candidates. The wrapper TU is lane-width agnostic, so the same
+ * adapters cover fp32 NEON and fp32 AVX-512 builds. */
 #if defined(DAIE_ENABLE_HIGHWAY) && !defined(DAIE_PRECISION_BF16)
 DAIE_HWY_DECLARE_ADAPTER(hwy_inv_safe_vec,    hwy_inv_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_inv_fast_vec,    hwy_fastinv_f32)
@@ -310,7 +314,7 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_exp2_fast_vec,   hwy_fastexp2_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_log2_safe_vec,   hwy_log2_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_HAS_HIGHWAY 1
-#define DAIE_HWY_INV_SAFE_NAME    "hwy::Div(1, x)"
+#define DAIE_HWY_INV_SAFE_NAME    "hwy::Div(1/x)"
 #define DAIE_HWY_INV_FAST_NAME    "hwy::ApproximateReciprocal+NR"
 #define DAIE_HWY_EXP2_SAFE_NAME   "hwy::Exp2"
 #define DAIE_HWY_EXP2_FAST_NAME   "hwy::FastExp2"

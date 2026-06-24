@@ -383,22 +383,19 @@ DAIE_ALWAYS_INLINE __m512 daie_log2_unsafe_impl(__m512 x) {
 #error "Unsupported DAIE_LOG2_POLY_GRADE"
 #endif
 
+    /* Highway-style bit-trick range reduction onto [0.75, 1.5).
+     * xi += (bits(1.0) - bits(0.75)) = 0x00400000 pushes the binade
+     * boundary from 2.0 down to 1.5: the top mantissa bit then carries
+     * into the exponent field exactly when the unreduced mantissa is in
+     * [1.5, 2.0). Reattaching with bits(0.75) = 0x3F400000 (additive,
+     * since the masked bit may need to carry) yields the reduced m. */
     __m512i xi = _mm512_castps_si512(x);
-
-    __m512i exp_mask = _mm512_set1_epi32(0x7F800000);
-    __m512i exp_i = _mm512_srli_epi32(_mm512_and_si512(xi, exp_mask), 23);
-    __m512i bias = _mm512_set1_epi32(127);
-    exp_i = _mm512_sub_epi32(exp_i, bias);
-
-    __m512i mant_mask = _mm512_set1_epi32(0x007FFFFF);
-    __m512 m = _mm512_castsi512_ps(_mm512_or_si512(
-        _mm512_and_si512(xi, mant_mask),
-        _mm512_set1_epi32(0x3F800000)));
-
-    __mmask16 k = _mm512_cmp_ps_mask(m, _mm512_set1_ps(1.5f), _CMP_GE_OQ);
-    __m512i exp_bias = _mm512_mask_set1_epi32(_mm512_setzero_si512(), k, 1);
-    exp_i = _mm512_add_epi32(exp_i, exp_bias);
-    m = _mm512_mask_mul_ps(m, k, m, _mm512_set1_ps(0.5f));
+    __m512i xi_shifted = _mm512_add_epi32(xi, _mm512_set1_epi32(0x00400000));
+    __m512i exp_i = _mm512_sub_epi32(_mm512_srli_epi32(xi_shifted, 23),
+                                     _mm512_set1_epi32(127));
+    __m512 m = _mm512_castsi512_ps(_mm512_add_epi32(
+        _mm512_and_si512(xi_shifted, _mm512_set1_epi32(0x007FFFFF)),
+        _mm512_set1_epi32(0x3F400000)));
 
     __m512 m1 = _mm512_sub_ps(m, _mm512_set1_ps(1.125f));
     __m512 m2 = _mm512_sub_ps(m, _mm512_set1_ps(1.0f));

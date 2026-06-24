@@ -59,7 +59,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 CC="${CC:-gcc}"
+CXX="${CXX:-g++}"
 CFLAGS=(-O3 -Wall -Wextra)
+CXXFLAGS=(-O3 -Wall -Wextra -std=c++17)
 LDFLAGS=(-lm)
 
 case "${target}" in
@@ -68,10 +70,12 @@ case "${target}" in
             fp32)
                 CPU_DIR="${ROOT_DIR}/NEON_fp32"
                 CFLAGS+=(-march=native)
+                CXXFLAGS+=(-march=native)
                 ;;
             bf16)
                 CPU_DIR="${ROOT_DIR}/NEON_bf16"
                 CFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16)
+                CXXFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16)
                 ;;
             *) echo "bad precision" >&2; exit 2 ;;
         esac
@@ -84,10 +88,12 @@ case "${target}" in
             bf16)
                 CPU_DIR="${ROOT_DIR}/AVX512_bf16"
                 CFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16)
+                CXXFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16)
                 ;;
             *) echo "bad precision" >&2; exit 2 ;;
         esac
         CFLAGS+=(-march=native -mavx512f -mfma)
+        CXXFLAGS+=(-march=native -mavx512f -mfma)
         ;;
     *) echo "Unknown target '${target}'." >&2; exit 2 ;;
 esac
@@ -122,19 +128,69 @@ if [[ "${precision}" == "fp32" ]]; then
     fi
 fi
 
+# Highway detection (fp32 paths only). Highway's math contrib is header-only,
+# so we only need an include path; the wrapper TU links statically.
+HIGHWAY_INC=""
+if [[ "${precision}" == "fp32" ]]; then
+    if [[ -n "${HIGHWAY_ROOT:-}" && -f "${HIGHWAY_ROOT}/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HIGHWAY_ROOT}"
+    elif [[ -n "${HIGHWAY_ROOT:-}" && -f "${HIGHWAY_ROOT}/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HIGHWAY_ROOT}/include"
+    elif [[ -f "${HOME}/Projects/highway/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HOME}/Projects/highway"
+    elif [[ -f "${HOME}/highway/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HOME}/highway"
+    elif [[ -n "${CONDA_PREFIX:-}" && -f "${CONDA_PREFIX}/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${CONDA_PREFIX}/include"
+    elif [[ -f "/opt/homebrew/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/opt/homebrew/include"
+    elif [[ -f "/usr/local/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/usr/local/include"
+    elif [[ -f "/usr/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/usr/include"
+    fi
+    if [[ -n "${HIGHWAY_INC}" ]]; then
+        CFLAGS+=(-DDAIE_ENABLE_HIGHWAY "-I${HIGHWAY_INC}" "-I${ROOT_DIR}")
+        CXXFLAGS+=(-DDAIE_ENABLE_HIGHWAY "-I${HIGHWAY_INC}" "-I${ROOT_DIR}")
+    else
+        echo "warning: Highway not found (set HIGHWAY_ROOT); Highway candidates will be skipped." >&2
+    fi
+fi
+
 if [[ ! -d "${CPU_DIR}" || ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
     echo "CPU implementation files not found in ${CPU_DIR}" >&2
     exit 1
 fi
 
 OUT_BIN="${BUILD_DIR}/accuracy_test_${target}_${precision}"
+HWY_OBJ=""
+if [[ -n "${HIGHWAY_INC}" ]]; then
+    HWY_OBJ="${BUILD_DIR}/highway_wrap_${target}_${precision}.o"
+    echo "=== Building Highway wrapper (${target} ${precision}) ==="
+    "${CXX}" "${CXXFLAGS[@]}" \
+        -I"${CPU_DIR}" \
+        -c "${ROOT_DIR}/highway_wrap.cc" \
+        -o "${HWY_OBJ}"
+    echo "Built ${HWY_OBJ}"
+fi
+
 echo "=== Building ${target} ${precision} accuracy_test ==="
-"${CC}" "${CFLAGS[@]}" \
-    -I"${CPU_DIR}" \
-    "${ROOT_DIR}/accuracy_test.c" \
-    "${CPU_DIR}/DAIE.c" \
-    -o "${OUT_BIN}" \
-    "${LDFLAGS[@]}"
+if [[ -n "${HWY_OBJ}" ]]; then
+    # Highway wrapper drags in libc++/libstdc++; compile C sources to objects
+    # with CC, then let CXX drive the final link so the C++ runtime resolves.
+    ACC_OBJ="${BUILD_DIR}/accuracy_test_${target}_${precision}.o"
+    DAIE_OBJ="${BUILD_DIR}/DAIE_${target}_${precision}.o"
+    "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${ROOT_DIR}/accuracy_test.c" -o "${ACC_OBJ}"
+    "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${CPU_DIR}/DAIE.c"            -o "${DAIE_OBJ}"
+    "${CXX}" "${ACC_OBJ}" "${DAIE_OBJ}" "${HWY_OBJ}" -o "${OUT_BIN}" "${LDFLAGS[@]}"
+else
+    "${CC}" "${CFLAGS[@]}" \
+        -I"${CPU_DIR}" \
+        "${ROOT_DIR}/accuracy_test.c" \
+        "${CPU_DIR}/DAIE.c" \
+        -o "${OUT_BIN}" \
+        "${LDFLAGS[@]}"
+fi
 echo "Built ${OUT_BIN}"
 echo ""
 

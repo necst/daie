@@ -18,8 +18,8 @@ Usage: $0 <arm|avx512> [fp32|bf16] [softmax|entropy|both] [--csv PATH]
            [--machine NAME] [--size N] [--trials N] [--seed S]
            [--lo X] [--hi X] [--max-count N]
 
-Runs the softmax and/or entropy harness across all DAIE candidates and SLEEF
-variants in one invocation each. Output rows accumulate (append) to:
+Runs the softmax and/or entropy harness across all DAIE candidates plus SLEEF
+and Highway variants when available. Output rows accumulate (append) to:
   --csv  default: ${RESULTS_DIR}/softmax_entropy.csv
 EOF
 }
@@ -56,24 +56,41 @@ while [[ $# -gt 0 ]]; do
 done
 
 CC="${CC:-gcc}"
+CXX="${CXX:-g++}"
 CFLAGS=(-O3 -Wall -Wextra)
+CXXFLAGS=(-O3 -Wall -Wextra -std=c++17)
 LDFLAGS=(-lm)
 
 case "${target}" in
     arm)
         case "${precision}" in
-            fp32) CPU_DIR="${ROOT_DIR}/NEON_fp32"; CFLAGS+=(-march=native) ;;
-            bf16) CPU_DIR="${ROOT_DIR}/NEON_bf16"; CFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16) ;;
+            fp32)
+                CPU_DIR="${ROOT_DIR}/NEON_fp32"
+                CFLAGS+=(-march=native)
+                CXXFLAGS+=(-march=native)
+                ;;
+            bf16)
+                CPU_DIR="${ROOT_DIR}/NEON_bf16"
+                CFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16)
+                CXXFLAGS+=(-march=armv8.6-a+bf16 -DDAIE_PRECISION_BF16)
+                ;;
             *) echo "bad precision" >&2; exit 2 ;;
         esac
         ;;
     avx512)
         case "${precision}" in
-            fp32) CPU_DIR="${ROOT_DIR}/AVX512_fp32" ;;
-            bf16) CPU_DIR="${ROOT_DIR}/AVX512_bf16"; CFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16) ;;
+            fp32)
+                CPU_DIR="${ROOT_DIR}/AVX512_fp32"
+                ;;
+            bf16)
+                CPU_DIR="${ROOT_DIR}/AVX512_bf16"
+                CFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16)
+                CXXFLAGS+=(-mavx512bf16 -DDAIE_PRECISION_BF16)
+                ;;
             *) echo "bad precision" >&2; exit 2 ;;
         esac
         CFLAGS+=(-march=native -mavx512f -mfma)
+        CXXFLAGS+=(-march=native -mavx512f -mfma)
         ;;
     *) echo "Unknown target '${target}'." >&2; exit 2 ;;
 esac
@@ -97,21 +114,67 @@ if [[ "${precision}" == "fp32" ]]; then
     fi
 fi
 
+HIGHWAY_INC=""
+if [[ "${precision}" == "fp32" ]]; then
+    if [[ -n "${HIGHWAY_ROOT:-}" && -f "${HIGHWAY_ROOT}/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HIGHWAY_ROOT}"
+    elif [[ -n "${HIGHWAY_ROOT:-}" && -f "${HIGHWAY_ROOT}/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HIGHWAY_ROOT}/include"
+    elif [[ -f "${HOME}/Projects/highway/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HOME}/Projects/highway"
+    elif [[ -f "${HOME}/highway/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${HOME}/highway"
+    elif [[ -n "${CONDA_PREFIX:-}" && -f "${CONDA_PREFIX}/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="${CONDA_PREFIX}/include"
+    elif [[ -f "/opt/homebrew/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/opt/homebrew/include"
+    elif [[ -f "/usr/local/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/usr/local/include"
+    elif [[ -f "/usr/include/hwy/highway.h" ]]; then
+        HIGHWAY_INC="/usr/include"
+    fi
+    if [[ -n "${HIGHWAY_INC}" ]]; then
+        CFLAGS+=(-DDAIE_ENABLE_HIGHWAY "-I${HIGHWAY_INC}" "-I${ROOT_DIR}")
+        CXXFLAGS+=(-DDAIE_ENABLE_HIGHWAY "-I${HIGHWAY_INC}" "-I${ROOT_DIR}")
+    else
+        echo "warning: Highway not found (set HIGHWAY_ROOT); Highway candidates will be skipped." >&2
+    fi
+fi
+
 if [[ ! -d "${CPU_DIR}" || ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
     echo "CPU implementation files not found in ${CPU_DIR}" >&2
     exit 1
+fi
+
+HWY_OBJ=""
+if [[ -n "${HIGHWAY_INC}" ]]; then
+    HWY_OBJ="${BUILD_DIR}/highway_wrap_${target}_${precision}.o"
+    echo "=== Building Highway wrapper (${target} ${precision}) ==="
+    "${CXX}" "${CXXFLAGS[@]}" \
+        -I"${CPU_DIR}" \
+        -c "${ROOT_DIR}/highway_wrap.cc" \
+        -o "${HWY_OBJ}"
+    echo "Built ${HWY_OBJ}"
 fi
 
 build_and_run() {
     local src="$1"
     local out="$2"
     echo "=== Building ${out##*/} ==="
-    "${CC}" "${CFLAGS[@]}" \
-        -I"${CPU_DIR}" \
-        "${ROOT_DIR}/${src}" \
-        "${CPU_DIR}/DAIE.c" \
-        -o "${out}" \
-        "${LDFLAGS[@]}"
+    if [[ -n "${HWY_OBJ}" ]]; then
+        local app_obj="${out}.o"
+        local daie_obj="${out}_DAIE.o"
+        "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${ROOT_DIR}/${src}" -o "${app_obj}"
+        "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${CPU_DIR}/DAIE.c" -o "${daie_obj}"
+        "${CXX}" "${app_obj}" "${daie_obj}" "${HWY_OBJ}" -o "${out}" "${LDFLAGS[@]}"
+    else
+        "${CC}" "${CFLAGS[@]}" \
+            -I"${CPU_DIR}" \
+            "${ROOT_DIR}/${src}" \
+            "${CPU_DIR}/DAIE.c" \
+            -o "${out}" \
+            "${LDFLAGS[@]}"
+    fi
     echo "Built ${out}"
     echo ""
     "${out}" --csv "${CSV}" \

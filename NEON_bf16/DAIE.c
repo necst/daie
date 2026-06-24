@@ -165,18 +165,23 @@ bfloat16x4_t inv_neon_bf16_unsafe(bfloat16x4_t x) {
 }
 
 bfloat16x4_t log2_neon_bf16_unsafe(bfloat16x4_t x) {
+    /* Highway-style bit-trick range reduction onto [0.75, 1.5).
+     * For bf16 the offset is one bit: 0x0040 = bits(1.0) - bits(0.75).
+     * Adding it makes the top mantissa bit (the 1.5 threshold bit)
+     * carry into the exponent field exactly when the unreduced
+     * mantissa is in [1.5, 2.0); the reduced mantissa is recovered
+     * by additive reattach with bits(0.75) = 0x3F40. This avoids the
+     * bf16 -> fp32 -> *0.5 -> bf16 round trip the old path performed. */
     uint16x4_t xi = bf16_to_bits_u16(x);
-    int16x4_t e16 = exp_i16(xi);
-    uint16x4_t mant_bits = vorr_u16(vand_u16(xi, vdup_n_u16(DAIE_BF16_MANT_MASK)),
-                                    vdup_n_u16(0x3F80u));
-    uint16x4_t half_bits = bf16_to_bits_u16(
-        vcvt_bf16_f32(vmulq_f32(vcvt_f32_bf16(bf16_from_bits_u16(mant_bits)),
-                                vdupq_n_f32(0.5f))));
-    uint16x4_t ge_1p5 = vcge_u16(mant_bits, vdup_n_u16(0x3FC0u));
-    uint16x4_t scaled_mant_bits = bf16_to_bits_u16(
-        bf16_select_bits(mant_bits, half_bits, ge_1p5));
-
-    int16x4_t e_adjusted = vadd_s16(e16, vreinterpret_s16_u16(vand_u16(ge_1p5, vdup_n_u16(1))));
+    uint16x4_t mant_bits_raw = vorr_u16(vand_u16(xi, vdup_n_u16(DAIE_BF16_MANT_MASK)),
+                                        vdup_n_u16(0x3F80u));
+    uint16x4_t mant_shifted = vadd_u16(mant_bits_raw, vdup_n_u16(0x0040u));
+    int16x4_t de = vsub_s16(vreinterpret_s16_u16(vshr_n_u16(mant_shifted, 7)),
+                            vdup_n_s16(127));               /* 0 or 1 */
+    int16x4_t e_adjusted = vadd_s16(exp_i16(xi), de);
+    uint16x4_t scaled_mant_bits = vadd_u16(
+        vand_u16(mant_shifted, vdup_n_u16(DAIE_BF16_MANT_MASK)),
+        vdup_n_u16(0x3F40u));
     float32x4_t m = vcvt_f32_bf16(bf16_from_bits_u16(scaled_mant_bits));
     float32x4_t m1 = vsubq_f32(m, vdupq_n_f32(1.125f));
     float32x4_t m2 = vsubq_f32(m, vdupq_n_f32(1.0f));
