@@ -7,6 +7,8 @@
  * sweeps the full input bit-pattern range for inv / exp2 / log2 and emits:
  *   - one accuracy.csv row per (function, candidate) using scalar libm
  *     (rounded to bf16 in bf16 builds) as the universal reference.
+ *   - 512 error_by_input_area.csv rows per (function, candidate), one for
+ *     each input sign-bit / exponent-field combination.
  *   - one throughput.csv row per (function, candidate) AND one for the
  *     reference itself, measured on the same sweep.
  *
@@ -14,8 +16,9 @@
  * included when DAIE_ENABLE_SLEEF is defined and a corresponding intrinsic
  * exists at the active vector width.
  *
- * CLI: accuracy_test --csv accuracy.csv --throughput throughput.csv
- *      [--machine NAME]
+ * CLI: accuracy_test --csv accuracy.csv
+ *      --error-by-area error_by_input_area.csv
+ *      --throughput throughput.csv [--machine NAME]
  */
 
 #include <errno.h>
@@ -39,6 +42,7 @@
 #endif
 
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
+#define INPUT_AREA_COUNT 512u
 
 #if !defined(DAIE_PRECISION_NAME)
 #define DAIE_PRECISION_NAME "fp32"
@@ -112,6 +116,13 @@ typedef struct {
     uint32_t worst_candidate_bits;
     uint32_t worst_reference_bits;
 } stats_t;
+
+typedef struct {
+    uint64_t total_values;
+    uint64_t finite_pairs;
+    long double ulp_sum;
+    long double bf16_ulp_sum;
+} input_area_stats_t;
 
 typedef struct {
     double seconds;
@@ -428,10 +439,17 @@ static void build_function_specs(function_spec_t *specs) {
 /* ------------------------------------------------------------------ */
 
 static void update_stats(stats_t *s,
+                         input_area_stats_t *areas,
                          uint32_t input_bits,
                          float cand,
                          float ref) {
     s->total++;
+    uint32_t float_bits = input_bits_to_float_bits(input_bits);
+    uint32_t sign = float_bits >> 31;
+    uint32_t exponent_bits = (float_bits >> 23) & 0xffu;
+    input_area_stats_t *area = &areas[(sign << 8) | exponent_bits];
+    area->total_values++;
+
     uint32_t cb = float_to_bits(cand);
     uint32_t rb = float_to_bits(ref);
     if (cb == rb) s->exact_bit_matches++;
@@ -454,6 +472,8 @@ static void update_stats(stats_t *s,
         if (cand != ref) s->finite_unequal++;
         uint32_t ulp = ulp_diff_u32(cand, ref);
         s->ulp_sum += (long double)ulp;
+        area->finite_pairs++;
+        area->ulp_sum += (long double)ulp;
         if (ulp > s->max_ulp) {
             s->max_ulp = ulp;
             s->worst_input_bits = input_bits;
@@ -462,6 +482,7 @@ static void update_stats(stats_t *s,
         }
         uint32_t bulp = bf16_ulp_diff(cand, ref);
         s->bf16_ulp_sum += (long double)bulp;
+        area->bf16_ulp_sum += (long double)bulp;
         if (bulp > s->max_bf16_ulp) s->max_bf16_ulp = bulp;
     }
 }
@@ -499,7 +520,9 @@ static throughput_t time_impl(vec_impl_t impl) {
 
 /* Phase 2: sweep once, compute reference per vector, compare against every
  * candidate. Each `stats[c]` holds the accumulated stats vs reference. */
-static void accuracy_sweep(const function_spec_t *spec, stats_t *stats) {
+static void accuracy_sweep(const function_spec_t *spec,
+                           stats_t *stats,
+                           input_area_stats_t area_stats[][INPUT_AREA_COUNT]) {
     uint64_t cursor = 0;
     while (cursor < DAIE_INPUT_BITS_END) {
         float input[VECTOR_SIZE];
@@ -522,7 +545,8 @@ static void accuracy_sweep(const function_spec_t *spec, stats_t *stats) {
             float cand_out[VECTOR_SIZE];
             _mm512_storeu_ps(cand_out, vy);
             for (unsigned i = 0; i < lane; ++i) {
-                update_stats(&stats[c], input_bits[i], cand_out[i], ref_out[i]);
+                update_stats(&stats[c], area_stats[c], input_bits[i],
+                             cand_out[i], ref_out[i]);
             }
         }
     }
@@ -585,6 +609,11 @@ static const char *TPUT_HEADER =
     "library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,"
     "checksum";
 
+static const char *AREA_HEADER =
+    "machine,isa,precision,vector_lanes,function,reference,implementation,"
+    "library,variant,sign,exponent_bits,unbiased_exponent,input_class,"
+    "total_values,finite_pairs,mean_ulp_finite,mean_bf16_ulp_finite";
+
 static void append_accuracy(const char *path,
                             const char *machine,
                             const function_spec_t *spec,
@@ -631,22 +660,68 @@ static void append_throughput(const char *path,
     fclose(out);
 }
 
+static void append_input_areas(const char *path,
+                               const char *machine,
+                               const function_spec_t *spec,
+                               const candidate_t *cand,
+                               const input_area_stats_t *areas) {
+    FILE *out = fopen(path, "a");
+    if (!out) return;
+
+    for (uint32_t sign = 0; sign < 2; ++sign) {
+        for (uint32_t exponent_bits = 0; exponent_bits < 256; ++exponent_bits) {
+            const input_area_stats_t *area =
+                &areas[(sign << 8) | exponent_bits];
+            const char *input_class =
+                exponent_bits == 0 ? "zero_or_subnormal" :
+                exponent_bits == 255 ? "inf_or_nan" : "normal";
+            int unbiased_exponent =
+                exponent_bits == 0 ? -126 :
+                exponent_bits == 255 ? 128 : (int)exponent_bits - 127;
+
+            fprintf(out,
+                    "%s,%s,%s,%u,%s,%s,%s,%s,%s,"
+                    "%" PRIu32 ",%" PRIu32 ",%d,%s,"
+                    "%" PRIu64 ",%" PRIu64 ",",
+                    machine, DAIE_ISA_NAME, DAIE_PRECISION_NAME,
+                    (unsigned)VECTOR_SIZE, spec->func_name,
+                    spec->reference_name, cand->name, cand->library,
+                    cand->variant, sign, exponent_bits, unbiased_exponent,
+                    input_class, area->total_values, area->finite_pairs);
+            if (area->finite_pairs) {
+                fprintf(out, "%.9g,%.9g",
+                        (double)(area->ulp_sum /
+                                 (long double)area->finite_pairs),
+                        (double)(area->bf16_ulp_sum /
+                                 (long double)area->finite_pairs));
+            } else {
+                fprintf(out, ",");
+            }
+            fputc('\n', out);
+        }
+    }
+    fclose(out);
+}
+
 /* ------------------------------------------------------------------ */
 /* main                                                                 */
 /* ------------------------------------------------------------------ */
 
 static void print_usage(const char *argv0) {
     fprintf(stderr,
-            "Usage: %s [--csv ACCURACY.csv] [--throughput THROUGHPUT.csv] [--machine NAME]\n"
+            "Usage: %s [--csv ACCURACY.csv] [--error-by-area ERROR_BY_AREA.csv]\n"
+            "          [--throughput THROUGHPUT.csv] [--machine NAME]\n"
             "\n"
             "Sweeps the full input bit-pattern range for inv, exp2, log2 against\n"
             "the scalar libm reference. Emits one accuracy CSV row per candidate\n"
-            "and one throughput CSV row per candidate + reference.\n",
+            "512 sign/exponent error rows per candidate, and one throughput CSV\n"
+            "row per candidate + reference.\n",
             argv0);
 }
 
 int main(int argc, char **argv) {
     const char *acc_path = "results/accuracy.csv";
+    const char *area_path = "results/error_by_input_area.csv";
     const char *tput_path = "results/throughput.csv";
     const char *machine_override = NULL;
 
@@ -657,6 +732,8 @@ int main(int argc, char **argv) {
         }
         if (strcmp(argv[i], "--csv") == 0 && i + 1 < argc) {
             acc_path = argv[++i];
+        } else if (strcmp(argv[i], "--error-by-area") == 0 && i + 1 < argc) {
+            area_path = argv[++i];
         } else if (strcmp(argv[i], "--throughput") == 0 && i + 1 < argc) {
             tput_path = argv[++i];
         } else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
@@ -671,6 +748,7 @@ int main(int argc, char **argv) {
     const char *machine = resolve_machine(machine_override);
 
     if (csv_open_or_create(acc_path, ACC_HEADER) != 0) return 1;
+    if (csv_open_or_create(area_path, AREA_HEADER) != 0) return 1;
     if (csv_open_or_create(tput_path, TPUT_HEADER) != 0) return 1;
 
     function_spec_t specs[FUNC_COUNT];
@@ -706,10 +784,14 @@ int main(int argc, char **argv) {
 
         /* Phase 2: accuracy sweep (computes reference + all candidates per vector). */
         stats_t stats[8];
+        input_area_stats_t area_stats[8][INPUT_AREA_COUNT];
         memset(stats, 0, sizeof(stats));
-        accuracy_sweep(spec, stats);
+        memset(area_stats, 0, sizeof(area_stats));
+        accuracy_sweep(spec, stats, area_stats);
         for (int c = 0; c < spec->candidate_count; ++c) {
             append_accuracy(acc_path, machine, spec, &spec->candidates[c], &stats[c]);
+            append_input_areas(area_path, machine, spec, &spec->candidates[c],
+                               area_stats[c]);
             double mean_ulp = stats[c].finite_pairs
                 ? (double)(stats[c].ulp_sum / (long double)stats[c].finite_pairs) : 0.0;
             double mean_bulp = stats[c].finite_pairs
@@ -721,6 +803,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    fprintf(stderr, "\nWrote: %s  +  %s\n", acc_path, tput_path);
+    fprintf(stderr, "\nWrote: %s  +  %s  +  %s\n",
+            acc_path, area_path, tput_path);
     return 0;
 }

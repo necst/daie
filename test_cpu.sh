@@ -14,16 +14,18 @@ mkdir -p "${BUILD_DIR}" "${RESULTS_DIR}"
 
 print_usage() {
     cat <<EOF
-Usage: $0 <arm|avx512> [fp32|bf16] [--machine NAME] [--csv PATH] [--throughput PATH]
+Usage: $0 <arm|avx512> [fp32|bf16] [--machine NAME] [--csv PATH]
+       [--error-by-area PATH] [--throughput PATH]
 
 Always sweeps the full input bit-pattern range for inv / exp2 / log2 on the
 selected backend, evaluating every DAIE candidate (safe + unsafe) and every
 SLEEF variant (u35 + u10) available against scalar libm as the universal
-reference. Emits two CSVs (defaults below) in append mode so multi-machine
+reference. Emits three CSVs (defaults below) in append mode so multi-machine
 results accumulate.
 
 Defaults:
   --csv         ${RESULTS_DIR}/accuracy.csv
+  --error-by-area ${RESULTS_DIR}/error_by_input_area.csv
   --throughput  ${RESULTS_DIR}/throughput.csv
   --machine     gethostname() short name (or \$DAIE_MACHINE)
 EOF
@@ -46,12 +48,14 @@ fi
 
 EXTRA_ARGS=()
 ACC_CSV="${RESULTS_DIR}/accuracy.csv"
+AREA_CSV="${RESULTS_DIR}/error_by_input_area.csv"
 TPUT_CSV="${RESULTS_DIR}/throughput.csv"
 MACHINE_ARG=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --csv)        ACC_CSV="$2"; shift 2 ;;
+        --error-by-area) AREA_CSV="$2"; shift 2 ;;
         --throughput) TPUT_CSV="$2"; shift 2 ;;
         --machine)    MACHINE_ARG=(--machine "$2"); shift 2 ;;
         *)            EXTRA_ARGS+=("$1"); shift ;;
@@ -197,6 +201,7 @@ echo ""
 echo "=== Running ${target} ${precision} accuracy + throughput sweep ==="
 "${OUT_BIN}" \
     --csv "${ACC_CSV}" \
+    --error-by-area "${AREA_CSV}" \
     --throughput "${TPUT_CSV}" \
     ${MACHINE_ARG[@]+"${MACHINE_ARG[@]}"} \
     ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
@@ -204,4 +209,5 @@ echo "=== Running ${target} ${precision} accuracy + throughput sweep ==="
 echo ""
 echo "Done. Appended rows to:"
 echo "  ${ACC_CSV}"
+echo "  ${AREA_CSV}"
 echo "  ${TPUT_CSV}"
