@@ -671,8 +671,10 @@ inline aie::vector<float, 8> exp2_finite_core_bf16(aie::vector<float, 8> x) {
 #error "Unsupported DAIE_EXP2_POLY_GRADE"
 #endif
 
-    auto x_shifted = aie::add(x, 0.5f);
-    aie::vector<int32_t, 8> n_i = aie::to_fixed<int32_t>(x_shifted);
+    // First-generation AIE float-to-fixed conversion already rounds to the
+    // nearest integer. Do not apply the +0.5 adjustment used by the
+    // floor-rounded AIE-ML BF16 implementation.
+    aie::vector<int32_t, 8> n_i = aie::to_fixed<int32_t>(x);
     auto n_f = int_to_float(n_i);
     auto f = aie::sub(x, n_f);
 
