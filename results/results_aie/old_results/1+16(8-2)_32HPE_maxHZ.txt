@@ -1,0 +1,95 @@
+--------------------------------------------------------------------------------------------------
+
+
+Image size: 512 x 512
+Actual size: 512 x 512 x 1
+Padding: 0
+
+
+
+===== Summary over 100 runs =====
+Host→PL     mean=256488 ns, std=57425.1 ns
+AIE exec    mean=190452 ns, std=17858.5 ns
+PL→Host     mean=92038.8 ns, std=9457.08 ns
+CPU ground  mean=3.75998e+06 ns, std=706033 ns
+Total PL+AIE mean=538979 ns, std=65004.3 ns
+=== Results over 100 runs ===
+CPU MI        mean=7.9212, std=0.777026
+FPGA MI       mean=7.9198, std=0.776702
+Difference    mean=-0.00140389, std=0.000402008
+--------------------------------------------------------------------------------------------------
+
+
+Image size: 1024 x 1024
+Actual size: 512 x 512 x 4
+Padding: 0
+
+
+
+===== Summary over 100 runs =====
+Host→PL     mean=548744 ns, std=61351.4 ns
+AIE exec    mean=350819 ns, std=5858.93 ns
+PL→Host     mean=91287.7 ns, std=4164.57 ns
+CPU ground  mean=7.79008e+06 ns, std=563942 ns
+Total PL+AIE mean=990851 ns, std=62438.9 ns
+=== Results over 100 runs ===
+CPU MI        mean=7.84067, std=1.11407
+FPGA MI       mean=7.83932, std=1.11378
+Difference    mean=-0.00135528, std=0.000439702
+--------------------------------------------------------------------------------------------------
+
+
+Image size: 2048 x 2048
+Actual size: 512 x 512 x 16
+Padding: 0
+
+
+
+===== Summary over 100 runs =====
+Host→PL     mean=1.87862e+06 ns, std=460891 ns
+AIE exec    mean=975967 ns, std=9567.54 ns
+PL→Host     mean=112399 ns, std=62593.8 ns
+CPU ground  mean=2.25113e+07 ns, std=622595 ns
+Total PL+AIE mean=2.96698e+06 ns, std=466476 ns
+=== Results over 100 runs ===
+CPU MI        mean=7.6804, std=1.56551
+FPGA MI       mean=7.67909, std=1.56553
+Difference    mean=-0.00130923, std=0.000267304
+--------------------------------------------------------------------------------------------------
+
+
+Image size: 4096 x 4096
+Actual size: 512 x 512 x 64
+Padding: 0
+
+
+
+===== Summary over 100 runs =====
+Host→PL     mean=6.97966e+06 ns, std=2.97343e+06 ns
+AIE exec    mean=3.47189e+06 ns, std=74669.9 ns
+PL→Host     mean=272849 ns, std=284279 ns
+CPU ground  mean=8.03863e+07 ns, std=1.93151e+06 ns
+Total PL+AIE mean=1.07244e+07 ns, std=2.97264e+06 ns
+=== Results over 100 runs ===
+CPU MI        mean=7.28023, std=2.28868
+FPGA MI       mean=7.2791, std=2.28855
+Difference    mean=-0.0011293, std=0.000274642
+--------------------------------------------------------------------------------------------------
+
+
+Image size: 8192 x 8192
+Actual size: 512 x 512 x 256
+Padding: 0
+
+
+
+===== Summary over 100 runs =====
+Host→PL     mean=2.04202e+07 ns, std=1.01768e+06 ns
+AIE exec    mean=3.46968e+06 ns, std=18509.4 ns
+PL→Host     mean=111587 ns, std=21795.2 ns
+CPU ground  mean=3.25363e+08 ns, std=1.21872e+07 ns
+Total PL+AIE mean=2.40015e+07 ns, std=1.0213e+06 ns
+=== Results over 100 runs ===
+CPU MI        mean=4.64028, std=3.94813
+FPGA MI       mean=1.66004, std=0.986728
+Difference    mean=-2.98024, std=2.96141
