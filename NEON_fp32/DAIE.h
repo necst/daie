@@ -72,6 +72,7 @@ daie_vec_f32 daie_div(daie_vec_f32 a, daie_vec_f32 b);
 
 daie_vec_f32 daie_log2_unsafe(daie_vec_f32 x);
 daie_vec_f32 daie_log2(daie_vec_f32 x);
+daie_vec_f32 daie_log2_sleef_root_deg4(daie_vec_f32 x);
 daie_vec_f32 daie_ln(daie_vec_f32 x);
 daie_vec_f32 daie_log10(daie_vec_f32 x);
 

@@ -1,7 +1,0 @@
-machine,isa,precision,vector_lanes,workload,vector_size,trials,seed,implementation,library,variant,seconds,throughput_elements_per_s,element_pairs,exact_bit_matches,finite_pairs,mean_abs_err,max_abs_err,mean_rel_err,max_rel_err,mean_ulp,max_ulp,max_sum_diff,checksum
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,scalar expf,libm,reference,0.000631,162282091.918,0,0,0,0.000000e+00,0.000000e+00,0.000000e+00,0.000000e+00,0.000000,0,0.000000e+00,1.000000e+02
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,daie_exp,daie,safe,0.000655,156335877.863,102400,22754,102400,3.030240e-11,2.793968e-09,1.942321e-07,9.933593e-07,2.349951,15,1.061088e-07,1.000000e+02
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,daie_exp_unsafe,daie,unsafe,0.000405,252839506.173,102400,22754,102400,3.030240e-11,2.793968e-09,1.942321e-07,9.933593e-07,2.349951,15,1.061088e-07,1.000000e+02
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,Sleef_expf4_u10advsimd,sleef,u10,0.000508,201574803.150,102400,89472,102400,1.081311e-11,2.793968e-09,1.116997e-08,2.534071e-07,0.134697,3,1.141659e-07,1.000000e+02
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,hwy::Exp,highway,accurate,0.000595,172100840.336,102400,89456,102400,1.085001e-11,2.793968e-09,1.117669e-08,2.497919e-07,0.134785,3,1.140931e-07,1.000000e+02
-JackBMac,neon,fp32,4,softmax,1024,100,0x00c0ffee,hwy::FastExp,highway,fast,0.000534,191760299.625,102400,1184,102400,1.646614e-09,5.401671e-08,1.691854e-06,4.108350e-06,20.755010,60,1.139611e-07,1.000000e+02

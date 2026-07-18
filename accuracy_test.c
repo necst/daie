@@ -359,6 +359,11 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define REF_LOG2_NAME "scalar log2f"
 #endif
 
+#if !defined(DAIE_PRECISION_BF16) && DAIE_VECTOR_SIZE == 4u
+#define DAIE_HAS_LOG2_SLEEF_ROOT_DEG4 1
+#define DAIE_LOG2_SLEEF_ROOT_DEG4_NAME "daie_log2_sleef_root_deg4"
+#endif
+
 static void build_function_specs(function_spec_t *specs) {
     /* inv */
     specs[0] = (function_spec_t){
@@ -420,6 +425,10 @@ static void build_function_specs(function_spec_t *specs) {
         (candidate_t){DAIE_LOG2_SAFE_NAME,   "daie", "safe",   DAIE_LOG2_SAFE};
     specs[2].candidates[specs[2].candidate_count++] =
         (candidate_t){DAIE_LOG2_UNSAFE_NAME, "daie", "unsafe", DAIE_LOG2_UNSAFE};
+#if defined(DAIE_HAS_LOG2_SLEEF_ROOT_DEG4)
+    specs[2].candidates[specs[2].candidate_count++] =
+        (candidate_t){DAIE_LOG2_SLEEF_ROOT_DEG4_NAME, "daie", "sleef-root-deg4", daie_log2_sleef_root_deg4};
+#endif
 #if defined(DAIE_HAS_SLEEF)
     specs[2].candidates[specs[2].candidate_count++] =
         (candidate_t){DAIE_SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35};
@@ -711,6 +720,7 @@ static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--csv ACCURACY.csv] [--error-by-area ERROR_BY_AREA.csv]\n"
             "          [--throughput THROUGHPUT.csv] [--machine NAME]\n"
+            "          [--function inv|exp2|log2]\n"
             "\n"
             "Sweeps the full input bit-pattern range for inv, exp2, log2 against\n"
             "the scalar libm reference. Emits one accuracy CSV row per candidate\n"
@@ -724,6 +734,7 @@ int main(int argc, char **argv) {
     const char *area_path = "results/error_by_input_area.csv";
     const char *tput_path = "results/throughput.csv";
     const char *machine_override = NULL;
+    const char *function_filter = NULL;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -738,6 +749,8 @@ int main(int argc, char **argv) {
             tput_path = argv[++i];
         } else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
             machine_override = argv[++i];
+        } else if (strcmp(argv[i], "--function") == 0 && i + 1 < argc) {
+            function_filter = argv[++i];
         } else {
             fprintf(stderr, "Unknown argument: %s\n", argv[i]);
             print_usage(argv[0]);
@@ -761,6 +774,9 @@ int main(int argc, char **argv) {
 
     for (int f = 0; f < FUNC_COUNT; ++f) {
         function_spec_t *spec = &specs[f];
+        if (function_filter != NULL && strcmp(function_filter, spec->func_name) != 0) {
+            continue;
+        }
         fprintf(stderr, "\n[%s] %d candidate(s); reference=%s\n",
                 spec->func_name, spec->candidate_count, spec->reference_name);
 

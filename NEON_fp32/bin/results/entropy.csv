@@ -1,8 +1,0 @@
-machine,isa,precision,vector_lanes,workload,vector_size,trials,seed,implementation,library,variant,seconds,throughput_elements_per_s,trial_pairs,exact_bit_matches,finite_pairs,mean_abs_err,max_abs_err,mean_rel_err,max_rel_err,mean_ulp,max_ulp,checksum
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,scalar log2f,libm,reference,0.000975,210051282.051,0,0,0,0.000000e+00,0.000000e+00,0.000000e+00,0.000000e+00,0.000000,0,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,daie_log2,daie,safe,0.001025,199804878.049,200,198,200,9.536743e-09,9.536743e-07,9.803074e-10,9.807872e-08,0.010000,1,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,daie_log2_unsafe,daie,unsafe,0.000622,329260450.161,200,198,200,9.536743e-09,9.536743e-07,9.803074e-10,9.807872e-08,0.010000,1,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,Sleef_log2f4_u35advsimd,sleef,u35,0.000731,280164158.687,200,194,200,2.861023e-08,9.536743e-07,2.942505e-09,9.834531e-08,0.030000,1,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,Sleef_log2f4_u10advsimd,sleef,u10,0.001187,172535804.549,200,199,200,4.768372e-09,9.536743e-07,4.903936e-10,9.807872e-08,0.005000,1,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,hwy::Log2,highway,accurate,0.000713,287237026.648,200,176,200,1.144409e-07,9.536743e-07,1.177712e-08,9.839745e-08,0.120000,1,1.943794e+03
-JackBMac,neon,fp32,4,entropy,1024,200,0x00c0ffee,hwy::FastLog2,highway,fast,0.000658,311246200.608,200,196,200,1.907349e-08,9.536743e-07,1.961579e-09,9.823191e-08,0.020000,1,1.943794e+03

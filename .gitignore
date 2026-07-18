@@ -1,1 +1,13 @@
 *_debug*
+
+# Generated build artifacts and local metadata.
+.DS_Store
+bin/
+*.o
+*.out
+*.py[cod]
+__pycache__/
+
+# Generated reports and figures.
+*.pdf
+*.png

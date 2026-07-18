@@ -147,36 +147,6 @@ Examples:
   --csv /tmp/daie_softmax_entropy_smoke.csv
 ```
 
-## Log2 Bit-Reduction Micro-Benchmark
-
-Use this when changing the log2 range-reduction path.
-
-```sh
-./bench_log2_bitreduce.sh
-```
-
-It builds `bin/bench_log2_bitreduce` for `NEON_fp32`, checks bit-exact
-agreement between the integrated log2 implementation and the standalone
-bit-reduction copy over sampled positive inputs, and reports throughput.
-
-## Older Per-ISA Scripts
-
-These scripts are older comparison drivers kept under the implementation
-folders:
-
-```sh
-./NEON_fp32/run_compare_all.sh
-./AVX512_fp32/run_compare_all.sh
-```
-
-They are useful for local smoke testing or legacy workflows, but the preferred
-CSV-producing entry points are:
-
-```sh
-./test_cpu.sh ...
-./test_softmax_entropy.sh ...
-```
-
 ## Result Files
 
 The main scripts append rows; they do not replace old data.

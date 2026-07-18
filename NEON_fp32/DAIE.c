@@ -515,6 +515,68 @@ daie_vec_f32 daie_log2(daie_vec_f32 x) {
     return result;
 }
 
+DAIE_ALWAYS_INLINE daie_vec_f32 daie_log2_sleef_root_deg4_unsafe_impl(daie_vec_f32 x) {
+    static const daie_vec_f32 coeffs[] = {
+        DAIE_ZMM_CONST(2.885390081786254f),
+        DAIE_ZMM_CONST(0.9617966782601481f),
+        DAIE_ZMM_CONST(0.5770826224315355f),
+        DAIE_ZMM_CONST(0.4117316738655992f),
+        DAIE_ZMM_CONST(0.3396204313370838f),
+    };
+
+    daie_vec_u32 xi = vreinterpretq_u32_f32(x);
+    daie_vec_u32 xi_shifted = vaddq_u32(xi, vdupq_n_u32(0x004AFB0Du));
+    daie_vec_u32 exp_i = vsubq_u32(daie_srli_u32(xi_shifted, 23),
+                                     vdupq_n_u32(127));
+    daie_vec_f32 m = vreinterpretq_f32_u32(vaddq_u32(
+        vandq_u32(xi_shifted, vdupq_n_u32(0x007FFFFF)),
+        vdupq_n_u32(0x3F3504F3u)));
+
+    daie_vec_f32 u = vsubq_f32(m, vdupq_n_f32(1.0f));
+    daie_vec_f32 z = vdivq_f32(u, vaddq_f32(u, vdupq_n_f32(2.0f)));
+    daie_vec_f32 z2 = vmulq_f32(z, z);
+    daie_vec_f32 y = vmulq_f32(z, daie_horner(z2, coeffs, DAIE_ARRAY_LEN(coeffs)));
+    daie_vec_f32 exp_f = daie_i32_to_f32(exp_i);
+    return vaddq_f32(exp_f, y);
+}
+
+daie_vec_f32 daie_log2_sleef_root_deg4(daie_vec_f32 x) {
+    const uint32x4_t abs_mask = vdupq_n_u32(0x7FFFFFFFu);
+    const uint32x4_t exp_mask = vdupq_n_u32(0x7F800000u);
+    const uint32x4_t mant_mask = vdupq_n_u32(0x007FFFFFu);
+    const uint32x4_t inf_bits = vdupq_n_u32(0x7F800000u);
+
+    uint32x4_t xi = vreinterpretq_u32_f32(x);
+    uint32x4_t abs_bits = vandq_u32(xi, abs_mask);
+    uint32x4_t exp_bits = vandq_u32(xi, exp_mask);
+    uint32x4_t mant_bits = vandq_u32(xi, mant_mask);
+
+    daie_mask32 nan_mask = daie_m_and(daie_u32_eq(exp_bits, inf_bits),
+                                      daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+    daie_mask32 zero_mask = daie_u32_eq(abs_bits, vdupq_n_u32(0));
+    daie_mask32 pos_inf_mask = daie_u32_eq(xi, inf_bits);
+    daie_mask32 neg_mask = daie_m_and(daie_f32_lt(x, vdupq_n_f32(0.0f)),
+                                      daie_m_not(zero_mask));
+    daie_mask32 subnormal_input_mask =
+        daie_m_and(daie_u32_eq(exp_bits, vdupq_n_u32(0)),
+                   daie_u32_ne(mant_bits, vdupq_n_u32(0)));
+
+    daie_mask32 invalid_mask = daie_m_or(nan_mask, neg_mask);
+    daie_mask32 exception_mask = daie_m_or(daie_m_or(invalid_mask, zero_mask), pos_inf_mask);
+    daie_mask32 valid_subnormal_input_mask =
+        daie_m_and(subnormal_input_mask, daie_m_not(exception_mask));
+
+    daie_vec_f32 result = daie_log2_sleef_root_deg4_unsafe_impl(x);
+    daie_vec_f32 subnormal_result =
+        vsubq_f32(daie_log2_sleef_root_deg4_unsafe_impl(vmulq_f32(x, vdupq_n_f32(8388608.0f))),
+                  vdupq_n_f32(23.0f));
+    result = daie_select_f32(valid_subnormal_input_mask, subnormal_result, result);
+    result = daie_select_f32(invalid_mask, vreinterpretq_f32_u32(vdupq_n_u32(0x7FC00000u)), result);
+    result = daie_select_f32(zero_mask, vreinterpretq_f32_u32(vdupq_n_u32(0xFF800000u)), result);
+    result = daie_select_f32(pos_inf_mask, vreinterpretq_f32_u32(inf_bits), result);
+    return result;
+}
+
 daie_vec_f32 daie_ln(daie_vec_f32 x) {
     return vmulq_f32(daie_log2(x), vdupq_n_f32(0.6931471805599453f));
 }
