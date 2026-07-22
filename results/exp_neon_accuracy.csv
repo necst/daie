@@ -1,0 +1,3 @@
+machine,isa,precision,vector_lanes,function,reference,implementation,library,variant,total_values,finite_pairs,exact_bit_matches,exact_value_matches,class_mismatches,finite_unequal,finite_sign_mismatches,nan_payload_mismatches,zero_sign_mismatches,inf_sign_mismatches,mean_ulp_finite,max_ulp,mean_bf16_ulp_finite,max_bf16_ulp,worst_input_bits,worst_candidate_bits,worst_reference_bits
+local-apple-neon,neon,fp32,4,exp,scalar expf,daie_exp,daie,safe,4294967296,2239849420,4198766850,4181989636,1,96200445,0,0,0,0,0.265237,64,0.000004,1,0x42abe4b8,0x7d7f188d,0x7d7f18cd
+local-apple-neon,neon,fp32,4,exp,scalar expf,daie_exp_unsafe,daie,unsafe,4294967296,2237668969,2982240502,2965710596,1217024678,95702116,0,0,0,0,0.264342,64,0.000004,1,0x42abe4b8,0x7d7f188d,0x7d7f18cd

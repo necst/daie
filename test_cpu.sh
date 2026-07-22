@@ -16,12 +16,13 @@ print_usage() {
     cat <<EOF
 Usage: $0 <arm|avx512> [fp32|bf16] [--machine NAME] [--csv PATH]
        [--error-by-area PATH] [--throughput PATH]
+       [--function inv|exp2|exp|log2] [--sample-count N] [--abs-max X]
 
-Always sweeps the full input bit-pattern range for inv / exp2 / log2 on the
-selected backend, evaluating every DAIE candidate (safe + unsafe) and every
-SLEEF variant (u35 + u10) available against scalar libm as the universal
-reference. Emits three CSVs (defaults below) in append mode so multi-machine
-results accumulate.
+Tests inv / exp2 / exp / log2 on the selected backend, evaluating every DAIE
+candidate and available optional comparison against scalar libm. The default
+is an exhaustive bit-pattern sweep; --sample-count selects an evenly spaced
+full-bitspace sample. Apple Accelerate/vForce is enabled automatically for
+macOS ARM fp32 builds.
 
 Defaults:
   --csv         ${RESULTS_DIR}/accuracy.csv
@@ -124,7 +125,7 @@ if [[ "${precision}" == "fp32" ]]; then
     fi
     if [[ -n "${SLEEF_PREFIX}" ]]; then
         CFLAGS+=(-DDAIE_ENABLE_SLEEF "-I${SLEEF_PREFIX}/include")
-        LDFLAGS=("-L${SLEEF_PREFIX}/lib" -lsleef -lm)
+        LDFLAGS=("-L${SLEEF_PREFIX}/lib" -lsleef "${LDFLAGS[@]}")
         export LD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
         export DYLD_LIBRARY_PATH="${SLEEF_PREFIX}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
     else
@@ -161,6 +162,12 @@ if [[ "${precision}" == "fp32" ]]; then
     fi
 fi
 
+# Accelerate is part of macOS, so there is no separate installation step.
+if [[ "${target}" == "arm" && "${precision}" == "fp32" && "$(uname -s)" == "Darwin" ]]; then
+    CFLAGS+=(-DDAIE_ENABLE_ACCELERATE)
+    LDFLAGS+=(-framework Accelerate)
+fi
+
 if [[ ! -d "${CPU_DIR}" || ! -f "${CPU_DIR}/DAIE.c" || ! -f "${CPU_DIR}/DAIE.h" ]]; then
     echo "CPU implementation files not found in ${CPU_DIR}" >&2
     exit 1
@@ -179,22 +186,19 @@ if [[ -n "${HIGHWAY_INC}" ]]; then
 fi
 
 echo "=== Building ${target} ${precision} accuracy_test ==="
+ACC_OBJ="${BUILD_DIR}/accuracy_test_${target}_${precision}.o"
+DAIE_OBJ="${BUILD_DIR}/DAIE_${target}_${precision}.o"
+"${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${ROOT_DIR}/accuracy_test.c" -o "${ACC_OBJ}"
+"${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${CPU_DIR}/DAIE.c"            -o "${DAIE_OBJ}"
+
+LINK_OBJECTS=("${ACC_OBJ}" "${DAIE_OBJ}")
+LINKER="${CC}"
 if [[ -n "${HWY_OBJ}" ]]; then
-    # Highway wrapper drags in libc++/libstdc++; compile C sources to objects
-    # with CC, then let CXX drive the final link so the C++ runtime resolves.
-    ACC_OBJ="${BUILD_DIR}/accuracy_test_${target}_${precision}.o"
-    DAIE_OBJ="${BUILD_DIR}/DAIE_${target}_${precision}.o"
-    "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${ROOT_DIR}/accuracy_test.c" -o "${ACC_OBJ}"
-    "${CC}" "${CFLAGS[@]}" -I"${CPU_DIR}" -c "${CPU_DIR}/DAIE.c"            -o "${DAIE_OBJ}"
-    "${CXX}" "${ACC_OBJ}" "${DAIE_OBJ}" "${HWY_OBJ}" -o "${OUT_BIN}" "${LDFLAGS[@]}"
-else
-    "${CC}" "${CFLAGS[@]}" \
-        -I"${CPU_DIR}" \
-        "${ROOT_DIR}/accuracy_test.c" \
-        "${CPU_DIR}/DAIE.c" \
-        -o "${OUT_BIN}" \
-        "${LDFLAGS[@]}"
+    # Highway pulls in the C++ runtime, so let CXX drive the final link.
+    LINK_OBJECTS+=("${HWY_OBJ}")
+    LINKER="${CXX}"
 fi
+"${LINKER}" "${LINK_OBJECTS[@]}" -o "${OUT_BIN}" "${LDFLAGS[@]}"
 echo "Built ${OUT_BIN}"
 echo ""
 

@@ -4,7 +4,7 @@
  * Single-invocation accuracy + throughput harness.
  *
  * Per backend (arm fp32 / arm bf16 / avx512 fp32 / avx512 bf16) this binary
- * sweeps the full input bit-pattern range for inv / exp2 / log2 and emits:
+ * sweeps the full input bit-pattern range for inv / exp2 / exp / log2 and emits:
  *   - one accuracy.csv row per (function, candidate) using scalar libm
  *     (rounded to bf16 in bf16 builds) as the universal reference.
  *   - 512 error_by_input_area.csv rows per (function, candidate), one for
@@ -12,9 +12,9 @@
  *   - one throughput.csv row per (function, candidate) AND one for the
  *     reference itself, measured on the same sweep.
  *
- * Candidates always exhaustively enumerated; SLEEF u35 / u10 variants are
- * included when DAIE_ENABLE_SLEEF is defined and a corresponding intrinsic
- * exists at the active vector width.
+ * Candidates always exhaustively enumerate the same inputs. Optional SLEEF,
+ * Highway, and Apple Accelerate implementations are included when enabled by
+ * the build script and available for the selected target.
  *
  * CLI: accuracy_test --csv accuracy.csv
  *      --error-by-area error_by_input_area.csv
@@ -41,8 +41,14 @@
 #include "highway_wrap.h"
 #endif
 
+#if defined(DAIE_ENABLE_ACCELERATE)
+#include <Accelerate/Accelerate.h>
+#endif
+
 #define VECTOR_SIZE DAIE_VECTOR_SIZE
 #define INPUT_AREA_COUNT 512u
+#define MAX_CANDIDATES 12
+#define SWEEP_CHUNK_VALUES 65536u
 
 #if !defined(DAIE_PRECISION_NAME)
 #define DAIE_PRECISION_NAME "fp32"
@@ -62,13 +68,19 @@
 #endif
 #endif
 
+static uint64_t input_value_count = DAIE_INPUT_BITS_END;
+static uint64_t input_abs_segment_size = 0;
+static int input_is_uniform_sample = 0;
+
 typedef __m512 (*vec_impl_t)(__m512);
+typedef void (*bulk_impl_t)(const float *input, float *output, size_t count);
 
 typedef enum {
     FUNC_INV = 0,
     FUNC_EXP2 = 1,
-    FUNC_LOG2 = 2,
-    FUNC_COUNT = 3,
+    FUNC_EXP = 2,
+    FUNC_LOG2 = 3,
+    FUNC_COUNT = 4,
 } function_id_t;
 
 typedef enum {
@@ -83,9 +95,10 @@ typedef enum {
 
 typedef struct {
     const char *name;         // implementation symbol, e.g. "daie_inv"
-    const char *library;      // "daie" | "sleef" | "libm"
+    const char *library;      // "daie" | "sleef" | "accelerate" | "libm"
     const char *variant;      // "safe" | "unsafe" | "u35" | "u10" | "reference"
     vec_impl_t impl;
+    bulk_impl_t bulk_impl;    // optional slice API; impl is used when NULL
 } candidate_t;
 
 typedef struct {
@@ -94,7 +107,7 @@ typedef struct {
     const char *reference_name;
     vec_impl_t reference;
     int candidate_count;
-    candidate_t candidates[8];
+    candidate_t candidates[MAX_CANDIDATES];
 } function_spec_t;
 
 typedef struct {
@@ -150,6 +163,24 @@ static inline uint32_t input_bits_to_float_bits(uint32_t bits) {
     return (bits & 0xffffu) << 16;
 #else
     return bits;
+#endif
+}
+static inline uint32_t enumerated_input_bits(uint64_t cursor) {
+    if (input_is_uniform_sample) {
+        if (input_value_count == 1u) return 0u;
+#if defined(DAIE_PRECISION_BF16)
+        const uint64_t max_bits = 0xffffu;
+#else
+        const uint64_t max_bits = 0xffffffffu;
+#endif
+        return (uint32_t)((cursor * max_bits) / (input_value_count - 1u));
+    }
+    if (input_abs_segment_size == 0) return (uint32_t)cursor;
+    if (cursor < input_abs_segment_size) return (uint32_t)cursor;
+#if defined(DAIE_PRECISION_BF16)
+    return 0x8000u | (uint32_t)(cursor - input_abs_segment_size);
+#else
+    return 0x80000000u | (uint32_t)(cursor - input_abs_segment_size);
 #endif
 }
 static inline uint32_t round_fp32_to_bf16_bits(uint32_t bits) {
@@ -209,16 +240,20 @@ static double elapsed_seconds(const struct timespec *a,
 #if defined(DAIE_PRECISION_BF16)
 #define DAIE_INV_SAFE  inv_avx512
 #define DAIE_EXP2_SAFE exp2_avx512
+#define DAIE_EXP_SAFE  exp_avx512
 #define DAIE_LOG2_SAFE log2_avx512
 #define DAIE_INV_UNSAFE  inv_neon_bf16_unsafe
 #define DAIE_EXP2_UNSAFE exp2_neon_bf16_unsafe
+#define DAIE_EXP_UNSAFE exp_avx512_unsafe
 #define DAIE_LOG2_UNSAFE log2_neon_bf16_unsafe
 #else
 #define DAIE_INV_SAFE  daie_inv
 #define DAIE_EXP2_SAFE daie_exp2
+#define DAIE_EXP_SAFE  daie_exp
 #define DAIE_LOG2_SAFE daie_log2
 #define DAIE_INV_UNSAFE  daie_inv_unsafe
 #define DAIE_EXP2_UNSAFE daie_exp2_unsafe
+#define DAIE_EXP_UNSAFE daie_exp_unsafe
 #define DAIE_LOG2_UNSAFE daie_log2_unsafe
 #endif
 
@@ -238,6 +273,13 @@ static inline float ref_inv_scalar(float x) {
 }
 static inline float ref_exp2_scalar(float x) {
     float y = exp2f(x);
+#if defined(DAIE_PRECISION_BF16)
+    y = round_fp32_to_bf16(y);
+#endif
+    return y;
+}
+static inline float ref_exp_scalar(float x) {
+    float y = expf(x);
 #if defined(DAIE_PRECISION_BF16)
     y = round_fp32_to_bf16(y);
 #endif
@@ -263,6 +305,7 @@ static inline float ref_log2_scalar(float x) {
 
 REF_VEC_FN(ref_inv_vec,  ref_inv_scalar)
 REF_VEC_FN(ref_exp2_vec, ref_exp2_scalar)
+REF_VEC_FN(ref_exp_vec,  ref_exp_scalar)
 REF_VEC_FN(ref_log2_vec, ref_log2_scalar)
 
 /* "Native" reciprocal: one hardware fp32 vector divide of 1.0 by x, with no
@@ -287,6 +330,30 @@ static __m512 native_inv_vec(__m512 x) {
 }
 #define DAIE_NATIVE_INV_NAME "_mm512_div_ps(1/x)"
 #define DAIE_HAS_NATIVE_INV 1
+#endif
+
+/* Accelerate/vForce is Apple's native array-oriented vector math library.
+ * The harness calls it on the same chunks used for all fixed-width SIMD
+ * candidates, and the 64K chunk size is safely representable by vForce's int
+ * length parameter. */
+#if defined(DAIE_ENABLE_ACCELERATE) && !defined(DAIE_PRECISION_BF16)
+static void accelerate_inv_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvrecf(output, input, &n);
+}
+static void accelerate_exp2_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvexp2f(output, input, &n);
+}
+static void accelerate_exp_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvexpf(output, input, &n);
+}
+static void accelerate_log2_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvlog2f(output, input, &n);
+}
+#define DAIE_HAS_ACCELERATE 1
 #endif
 
 /* SLEEF candidates. Only defined when the active build has the matching
@@ -342,20 +409,26 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_INV_UNSAFE_NAME  "inv_neon_bf16_unsafe"
 #define DAIE_EXP2_SAFE_NAME   "exp2_neon_bf16"
 #define DAIE_EXP2_UNSAFE_NAME "exp2_neon_bf16_unsafe"
+#define DAIE_EXP_SAFE_NAME    "exp_avx512"
+#define DAIE_EXP_UNSAFE_NAME  "exp_avx512_unsafe"
 #define DAIE_LOG2_SAFE_NAME   "log2_neon_bf16"
 #define DAIE_LOG2_UNSAFE_NAME "log2_neon_bf16_unsafe"
 #define REF_INV_NAME  "scalar 1.0f/x rounded to bf16"
 #define REF_EXP2_NAME "scalar exp2f rounded to bf16"
+#define REF_EXP_NAME  "scalar expf rounded to bf16"
 #define REF_LOG2_NAME "scalar log2f rounded to bf16"
 #else
 #define DAIE_INV_SAFE_NAME    "daie_inv"
 #define DAIE_INV_UNSAFE_NAME  "daie_inv_unsafe"
 #define DAIE_EXP2_SAFE_NAME   "daie_exp2"
 #define DAIE_EXP2_UNSAFE_NAME "daie_exp2_unsafe"
+#define DAIE_EXP_SAFE_NAME    "daie_exp"
+#define DAIE_EXP_UNSAFE_NAME  "daie_exp_unsafe"
 #define DAIE_LOG2_SAFE_NAME   "daie_log2"
 #define DAIE_LOG2_UNSAFE_NAME "daie_log2_unsafe"
 #define REF_INV_NAME  "scalar 1.0f/x"
 #define REF_EXP2_NAME "scalar exp2f"
+#define REF_EXP_NAME  "scalar expf"
 #define REF_LOG2_NAME "scalar log2f"
 #endif
 
@@ -374,18 +447,22 @@ static void build_function_specs(function_spec_t *specs) {
         .candidate_count = 0,
     };
     specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_INV_SAFE_NAME,   "daie", "safe",   DAIE_INV_SAFE};
+        (candidate_t){DAIE_INV_SAFE_NAME,   "daie", "safe",   DAIE_INV_SAFE, NULL};
     specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_INV_UNSAFE_NAME, "daie", "unsafe", DAIE_INV_UNSAFE};
+        (candidate_t){DAIE_INV_UNSAFE_NAME, "daie", "unsafe", DAIE_INV_UNSAFE, NULL};
 #if defined(DAIE_HAS_NATIVE_INV)
     specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_NATIVE_INV_NAME, "native", "div", native_inv_vec};
+        (candidate_t){DAIE_NATIVE_INV_NAME, "native", "div", native_inv_vec, NULL};
 #endif
 #if defined(DAIE_HAS_HIGHWAY)
     specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_HWY_INV_SAFE_NAME, "highway", "accurate", hwy_inv_safe_vec};
+        (candidate_t){DAIE_HWY_INV_SAFE_NAME, "highway", "accurate", hwy_inv_safe_vec, NULL};
     specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_HWY_INV_FAST_NAME, "highway", "fast",     hwy_inv_fast_vec};
+        (candidate_t){DAIE_HWY_INV_FAST_NAME, "highway", "fast",     hwy_inv_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[0].candidates[specs[0].candidate_count++] =
+        (candidate_t){"vvrecf", "accelerate", "vforce", NULL, accelerate_inv_bulk};
 #endif
 
     /* exp2 */
@@ -397,49 +474,74 @@ static void build_function_specs(function_spec_t *specs) {
         .candidate_count = 0,
     };
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_EXP2_SAFE_NAME,   "daie", "safe",   DAIE_EXP2_SAFE};
+        (candidate_t){DAIE_EXP2_SAFE_NAME,   "daie", "safe",   DAIE_EXP2_SAFE, NULL};
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_EXP2_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP2_UNSAFE};
+        (candidate_t){DAIE_EXP2_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP2_UNSAFE, NULL};
 #if defined(DAIE_HAS_SLEEF)
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_EXP2_U35_NAME, "sleef", "u35", sleef_exp2_u35};
+        (candidate_t){DAIE_SLEEF_EXP2_U35_NAME, "sleef", "u35", sleef_exp2_u35, NULL};
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_EXP2_U10_NAME, "sleef", "u10", sleef_exp2_u10};
+        (candidate_t){DAIE_SLEEF_EXP2_U10_NAME, "sleef", "u10", sleef_exp2_u10, NULL};
 #endif
 #if defined(DAIE_HAS_HIGHWAY)
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_HWY_EXP2_SAFE_NAME, "highway", "accurate", hwy_exp2_safe_vec};
+        (candidate_t){DAIE_HWY_EXP2_SAFE_NAME, "highway", "accurate", hwy_exp2_safe_vec, NULL};
     specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_HWY_EXP2_FAST_NAME, "highway", "fast",     hwy_exp2_fast_vec};
+        (candidate_t){DAIE_HWY_EXP2_FAST_NAME, "highway", "fast",     hwy_exp2_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[1].candidates[specs[1].candidate_count++] =
+        (candidate_t){"vvexp2f", "accelerate", "vforce", NULL, accelerate_exp2_bulk};
+#endif
+
+    /* exp */
+    specs[2] = (function_spec_t){
+        .id = FUNC_EXP,
+        .func_name = "exp",
+        .reference_name = REF_EXP_NAME,
+        .reference = ref_exp_vec,
+        .candidate_count = 0,
+    };
+    specs[2].candidates[specs[2].candidate_count++] =
+        (candidate_t){DAIE_EXP_SAFE_NAME,   "daie", "safe",   DAIE_EXP_SAFE, NULL};
+    specs[2].candidates[specs[2].candidate_count++] =
+        (candidate_t){DAIE_EXP_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP_UNSAFE, NULL};
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[2].candidates[specs[2].candidate_count++] =
+        (candidate_t){"vvexpf", "accelerate", "vforce", NULL, accelerate_exp_bulk};
 #endif
 
     /* log2 */
-    specs[2] = (function_spec_t){
+    specs[3] = (function_spec_t){
         .id = FUNC_LOG2,
         .func_name = "log2",
         .reference_name = REF_LOG2_NAME,
         .reference = ref_log2_vec,
         .candidate_count = 0,
     };
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_LOG2_SAFE_NAME,   "daie", "safe",   DAIE_LOG2_SAFE};
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_LOG2_UNSAFE_NAME, "daie", "unsafe", DAIE_LOG2_UNSAFE};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_LOG2_SAFE_NAME,   "daie", "safe",   DAIE_LOG2_SAFE, NULL};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_LOG2_UNSAFE_NAME, "daie", "unsafe", DAIE_LOG2_UNSAFE, NULL};
 #if defined(DAIE_HAS_LOG2_SLEEF_ROOT_DEG4)
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_LOG2_SLEEF_ROOT_DEG4_NAME, "daie", "sleef-root-deg4", daie_log2_sleef_root_deg4};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_LOG2_SLEEF_ROOT_DEG4_NAME, "daie", "sleef-root-deg4", daie_log2_sleef_root_deg4, NULL};
 #endif
 #if defined(DAIE_HAS_SLEEF)
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35};
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_LOG2_U10_NAME, "sleef", "u10", sleef_log2_u10};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35, NULL};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_LOG2_U10_NAME, "sleef", "u10", sleef_log2_u10, NULL};
 #endif
 #if defined(DAIE_HAS_HIGHWAY)
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_HWY_LOG2_SAFE_NAME, "highway", "accurate", hwy_log2_safe_vec};
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_HWY_LOG2_FAST_NAME, "highway", "fast",     hwy_log2_fast_vec};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG2_SAFE_NAME, "highway", "accurate", hwy_log2_safe_vec, NULL};
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG2_FAST_NAME, "highway", "fast",     hwy_log2_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[3].candidates[specs[3].candidate_count++] =
+        (candidate_t){"vvlog2f", "accelerate", "vforce", NULL, accelerate_log2_bulk};
 #endif
 }
 
@@ -468,15 +570,21 @@ static void update_stats(stats_t *s,
     value_class_t rc = classify(ref);
     if (cc != rc) {
         s->class_mismatches++;
+        if ((cc == CLASS_NEG_ZERO && rc == CLASS_POS_ZERO) ||
+            (cc == CLASS_POS_ZERO && rc == CLASS_NEG_ZERO)) {
+            s->zero_sign_mismatches++;
+        } else if ((cc == CLASS_NEG_INF && rc == CLASS_POS_INF) ||
+                   (cc == CLASS_POS_INF && rc == CLASS_NEG_INF)) {
+            s->inf_sign_mismatches++;
+        } else if ((cc == CLASS_NEG_FINITE && rc == CLASS_POS_FINITE) ||
+                   (cc == CLASS_POS_FINITE && rc == CLASS_NEG_FINITE)) {
+            s->finite_sign_mismatches++;
+        }
     } else if (cc == CLASS_NAN) {
         if (cb != rb) s->nan_payload_mismatches++;
-    } else if (cc == CLASS_NEG_ZERO || cc == CLASS_POS_ZERO) {
-        if (cc != rc) s->zero_sign_mismatches++;
-    } else if (cc == CLASS_NEG_INF || cc == CLASS_POS_INF) {
-        if (cc != rc) s->inf_sign_mismatches++;
-    } else { /* both finite */
-        if ((cb & 0x80000000u) != (rb & 0x80000000u))
-            s->finite_sign_mismatches++;
+    } else if (cc != CLASS_NEG_ZERO && cc != CLASS_POS_ZERO &&
+               cc != CLASS_NEG_INF && cc != CLASS_POS_INF) {
+        /* Both are finite and have the same sign. */
         s->finite_pairs++;
         if (cand != ref) s->finite_unequal++;
         uint32_t ulp = ulp_diff_u32(cand, ref);
@@ -496,69 +604,111 @@ static void update_stats(stats_t *s,
     }
 }
 
+static void *checked_malloc(size_t bytes) {
+    void *p = malloc(bytes);
+    if (p == NULL) {
+        fprintf(stderr, "ERROR: cannot allocate %zu bytes for sweep buffers\n", bytes);
+        exit(1);
+    }
+    return p;
+}
+
+/* Apply either a native fixed-width callback or an array-oriented callback to
+ * one chunk. This lets Accelerate/vForce use its native interface without
+ * changing the inputs seen by any candidate. */
+static void apply_impl(vec_impl_t vec_impl,
+                       bulk_impl_t bulk_impl,
+                       const float *input,
+                       float *output,
+                       size_t count) {
+    if (bulk_impl != NULL) {
+        bulk_impl(input, output, count);
+        return;
+    }
+
+    size_t cursor = 0;
+    for (; cursor + VECTOR_SIZE <= count; cursor += VECTOR_SIZE) {
+        __m512 vx = _mm512_loadu_ps(input + cursor);
+        __m512 vy = vec_impl(vx);
+        _mm512_storeu_ps(output + cursor, vy);
+    }
+    if (cursor < count) {
+        float tail_in[VECTOR_SIZE];
+        float tail_out[VECTOR_SIZE];
+        size_t tail_count = count - cursor;
+        memset(tail_in, 0, sizeof(tail_in));
+        memcpy(tail_in, input + cursor, tail_count * sizeof(float));
+        __m512 vy = vec_impl(_mm512_loadu_ps(tail_in));
+        _mm512_storeu_ps(tail_out, vy);
+        memcpy(output + cursor, tail_out, tail_count * sizeof(float));
+    }
+}
+
 /* Phase 1: time one impl over the full input range; return throughput. */
-static throughput_t time_impl(vec_impl_t impl) {
+static throughput_t time_impl(vec_impl_t vec_impl, bulk_impl_t bulk_impl) {
     throughput_t t = {0};
+    float *input = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*input));
+    float *output = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*output));
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     uint64_t cursor = 0;
-    while (cursor < DAIE_INPUT_BITS_END) {
-        float input[VECTOR_SIZE];
-        unsigned lane = 0;
-        for (; lane < VECTOR_SIZE && cursor < DAIE_INPUT_BITS_END; ++lane, ++cursor) {
-            input[lane] = bits_to_float(input_bits_to_float_bits((uint32_t)cursor));
+    while (cursor < input_value_count) {
+        size_t count = (size_t)(input_value_count - cursor);
+        if (count > SWEEP_CHUNK_VALUES) count = SWEEP_CHUNK_VALUES;
+        for (size_t i = 0; i < count; ++i) {
+            uint32_t input_bits = enumerated_input_bits(cursor + i);
+            input[i] = bits_to_float(input_bits_to_float_bits(input_bits));
         }
-        for (unsigned i = lane; i < VECTOR_SIZE; ++i) {
-            input[i] = bits_to_float(input_bits_to_float_bits(0u));
-        }
-        __m512 vx = _mm512_loadu_ps(input);
-        __m512 vy = impl(vx);
-        float out[VECTOR_SIZE];
-        _mm512_storeu_ps(out, vy);
-        for (unsigned i = 0; i < lane; ++i) {
-            uint32_t b = float_to_bits(out[i]);
+        apply_impl(vec_impl, bulk_impl, input, output, count);
+        for (size_t i = 0; i < count; ++i) {
+            uint32_t b = float_to_bits(output[i]);
             t.checksum ^= b + 0x9e3779b9u + (t.checksum << 6) + (t.checksum >> 2);
         }
-        t.vectors++;
-        t.elements += lane;
+        t.vectors += (count + VECTOR_SIZE - 1u) / VECTOR_SIZE;
+        t.elements += count;
+        cursor += count;
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     t.seconds = elapsed_seconds(&t0, &t1);
+    free(output);
+    free(input);
     return t;
 }
 
-/* Phase 2: sweep once, compute reference per vector, compare against every
+/* Phase 2: sweep once, compute the reference per chunk, then compare every
  * candidate. Each `stats[c]` holds the accumulated stats vs reference. */
 static void accuracy_sweep(const function_spec_t *spec,
                            stats_t *stats,
                            input_area_stats_t area_stats[][INPUT_AREA_COUNT]) {
+    float *input = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*input));
+    uint32_t *input_bits = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*input_bits));
+    float *ref_out = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*ref_out));
+    float *cand_out = checked_malloc(SWEEP_CHUNK_VALUES * sizeof(*cand_out));
     uint64_t cursor = 0;
-    while (cursor < DAIE_INPUT_BITS_END) {
-        float input[VECTOR_SIZE];
-        uint32_t input_bits[VECTOR_SIZE] = {0};
-        unsigned lane = 0;
-        for (; lane < VECTOR_SIZE && cursor < DAIE_INPUT_BITS_END; ++lane, ++cursor) {
-            input_bits[lane] = (uint32_t)cursor;
-            input[lane] = bits_to_float(input_bits_to_float_bits((uint32_t)cursor));
+    while (cursor < input_value_count) {
+        size_t count = (size_t)(input_value_count - cursor);
+        if (count > SWEEP_CHUNK_VALUES) count = SWEEP_CHUNK_VALUES;
+        for (size_t i = 0; i < count; ++i) {
+            input_bits[i] = enumerated_input_bits(cursor + i);
+            input[i] = bits_to_float(input_bits_to_float_bits(input_bits[i]));
         }
-        for (unsigned i = lane; i < VECTOR_SIZE; ++i) {
-            input[i] = bits_to_float(input_bits_to_float_bits(0u));
-        }
-        __m512 vx = _mm512_loadu_ps(input);
-        float ref_out[VECTOR_SIZE];
-        __m512 vref = spec->reference(vx);
-        _mm512_storeu_ps(ref_out, vref);
+        apply_impl(spec->reference, NULL, input, ref_out, count);
 
         for (int c = 0; c < spec->candidate_count; ++c) {
-            __m512 vy = spec->candidates[c].impl(vx);
-            float cand_out[VECTOR_SIZE];
-            _mm512_storeu_ps(cand_out, vy);
-            for (unsigned i = 0; i < lane; ++i) {
+            const candidate_t *candidate = &spec->candidates[c];
+            apply_impl(candidate->impl, candidate->bulk_impl,
+                       input, cand_out, count);
+            for (size_t i = 0; i < count; ++i) {
                 update_stats(&stats[c], area_stats[c], input_bits[i],
                              cand_out[i], ref_out[i]);
             }
         }
+        cursor += count;
     }
+    free(cand_out);
+    free(ref_out);
+    free(input_bits);
+    free(input);
 }
 
 /* ------------------------------------------------------------------ */
@@ -720,9 +870,11 @@ static void print_usage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--csv ACCURACY.csv] [--error-by-area ERROR_BY_AREA.csv]\n"
             "          [--throughput THROUGHPUT.csv] [--machine NAME]\n"
-            "          [--function inv|exp2|log2]\n"
+            "          [--abs-max NONNEGATIVE_FLOAT]\n"
+            "          [--sample-count POSITIVE_INTEGER]\n"
+            "          [--function inv|exp2|exp|log2]\n"
             "\n"
-            "Sweeps the full input bit-pattern range for inv, exp2, log2 against\n"
+            "Sweeps the full input bit-pattern range for inv, exp2, exp, log2 against\n"
             "the scalar libm reference. Emits one accuracy CSV row per candidate\n"
             "512 sign/exponent error rows per candidate, and one throughput CSV\n"
             "row per candidate + reference.\n",
@@ -735,6 +887,8 @@ int main(int argc, char **argv) {
     const char *tput_path = "results/throughput.csv";
     const char *machine_override = NULL;
     const char *function_filter = NULL;
+    float abs_max = -1.0f;
+    uint64_t sample_count = 0;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -751,11 +905,47 @@ int main(int argc, char **argv) {
             machine_override = argv[++i];
         } else if (strcmp(argv[i], "--function") == 0 && i + 1 < argc) {
             function_filter = argv[++i];
+        } else if (strcmp(argv[i], "--abs-max") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            errno = 0;
+            abs_max = strtof(argv[++i], &end);
+            if (errno != 0 || end == argv[i] || *end != '\0' ||
+                !isfinite(abs_max) || abs_max < 0.0f) {
+                fprintf(stderr, "Invalid --abs-max value: %s\n", argv[i]);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--sample-count") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            errno = 0;
+            sample_count = strtoull(argv[++i], &end, 10);
+            if (errno != 0 || end == argv[i] || *end != '\0' ||
+                sample_count == 0 || sample_count > DAIE_INPUT_BITS_END) {
+                fprintf(stderr, "Invalid --sample-count value: %s\n", argv[i]);
+                return 2;
+            }
         } else {
             fprintf(stderr, "Unknown argument: %s\n", argv[i]);
             print_usage(argv[0]);
             return 2;
         }
+    }
+
+    if (abs_max >= 0.0f && sample_count != 0) {
+        fprintf(stderr, "--abs-max and --sample-count cannot be used together\n");
+        return 2;
+    }
+
+    if (sample_count != 0) {
+        input_value_count = sample_count;
+        input_is_uniform_sample = 1;
+    } else if (abs_max >= 0.0f) {
+#if defined(DAIE_PRECISION_BF16)
+        uint32_t limit_bits = float_to_bits(abs_max) >> 16;
+#else
+        uint32_t limit_bits = float_to_bits(abs_max);
+#endif
+        input_abs_segment_size = (uint64_t)limit_bits + 1u;
+        input_value_count = input_abs_segment_size * 2u;
     }
 
     const char *machine = resolve_machine(machine_override);
@@ -768,9 +958,11 @@ int main(int argc, char **argv) {
     build_function_specs(specs);
 
     fprintf(stderr,
-            "[accuracy_test] machine=%s isa=%s precision=%s lanes=%u sweep=%" PRIu64 "\n",
+            "[accuracy_test] machine=%s isa=%s precision=%s lanes=%u sweep=%" PRIu64 " mode=%s\n",
             machine, DAIE_ISA_NAME, DAIE_PRECISION_NAME,
-            (unsigned)VECTOR_SIZE, (uint64_t)DAIE_INPUT_BITS_END);
+            (unsigned)VECTOR_SIZE, input_value_count,
+            input_is_uniform_sample ? "uniform-sample" :
+            (input_abs_segment_size != 0 ? "abs-range" : "exhaustive"));
 
     for (int f = 0; f < FUNC_COUNT; ++f) {
         function_spec_t *spec = &specs[f];
@@ -781,14 +973,15 @@ int main(int argc, char **argv) {
                 spec->func_name, spec->candidate_count, spec->reference_name);
 
         /* Phase 1: time each candidate, then the reference. */
-        throughput_t ref_t = time_impl(spec->reference);
+        throughput_t ref_t = time_impl(spec->reference, NULL);
         append_throughput(tput_path, machine, spec,
                           spec->reference_name, "libm", "reference", &ref_t);
         fprintf(stderr, "  %-40s %8.3fs %12.0f elem/s\n",
                 spec->reference_name, ref_t.seconds,
                 ref_t.seconds > 0 ? (double)ref_t.elements / ref_t.seconds : 0.0);
         for (int c = 0; c < spec->candidate_count; ++c) {
-            throughput_t t = time_impl(spec->candidates[c].impl);
+            throughput_t t = time_impl(spec->candidates[c].impl,
+                                       spec->candidates[c].bulk_impl);
             append_throughput(tput_path, machine, spec,
                               spec->candidates[c].name,
                               spec->candidates[c].library,
@@ -799,8 +992,8 @@ int main(int argc, char **argv) {
         }
 
         /* Phase 2: accuracy sweep (computes reference + all candidates per vector). */
-        stats_t stats[8];
-        input_area_stats_t area_stats[8][INPUT_AREA_COUNT];
+        stats_t stats[MAX_CANDIDATES];
+        input_area_stats_t area_stats[MAX_CANDIDATES][INPUT_AREA_COUNT];
         memset(stats, 0, sizeof(stats));
         memset(area_stats, 0, sizeof(area_stats));
         accuracy_sweep(spec, stats, area_stats);

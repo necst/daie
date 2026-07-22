@@ -1,6 +1,6 @@
 # DAIE
 
-DAIE contains SIMD approximations for `inv`, `exp2`, `log2`, and downstream
+DAIE contains SIMD approximations for `inv`, `exp2`, `exp`, `log2`, and downstream
 softmax / entropy workloads across CPU and AIE-oriented implementations.
 
 This README focuses on how to build and run the test harnesses.
@@ -24,6 +24,8 @@ Optional libraries:
 
 - SLEEF: used for fp32 comparison candidates when found.
 - Google Highway: used for fp32 comparison candidates when found.
+- Apple Accelerate/vForce: used automatically by `arm fp32` builds on macOS;
+  it is part of the operating system and needs no separate package install.
 
 The scripts auto-detect common install locations and also honor:
 
@@ -37,11 +39,12 @@ script prints a warning.
 
 ## CPU Accuracy And Throughput
 
-Use `test_cpu.sh` for exhaustive `inv`, `exp2`, and `log2` sweeps.
+Use `test_cpu.sh` for `inv`, `exp2`, `exp`, and `log2` sweeps.
 
 ```sh
 ./test_cpu.sh <arm|avx512> [fp32|bf16] [--machine NAME] \
-  [--csv PATH] [--throughput PATH]
+  [--csv PATH] [--error-by-area PATH] [--throughput PATH] \
+  [--function inv|exp2|exp|log2] [--sample-count N] [--abs-max X]
 ```
 
 Supported targets:
@@ -54,10 +57,15 @@ Supported targets:
 
 What it does:
 
-- Sweeps the full input bit-pattern range.
+- Sweeps the full input bit-pattern range by default.
+- `--sample-count N` selects `N` evenly spaced bit patterns across the entire
+  fp32 or bf16 bit space. This is useful before the exhaustive run.
+- `--abs-max X` exhaustively checks the bit patterns in `[-X, X]`; it cannot be
+  combined with `--sample-count`.
 - fp32: `2^32` values, so expect minutes per run.
 - bf16: `2^16` values, usually quick.
 - Appends accuracy rows to `results/accuracy.csv`.
+- Appends sign/exponent-area rows to `results/error_by_input_area.csv`.
 - Appends timing rows to `results/throughput.csv`.
 
 The reciprocal section includes:
@@ -68,11 +76,29 @@ The reciprocal section includes:
 - Google Highway reciprocal candidates when available:
   `hwy::Div(1/x)` and `hwy::ApproximateReciprocal+NR`.
 
+On Apple silicon, fp32 runs also include Accelerate/vForce's `vvrecf`,
+`vvexp2f`, `vvexpf`, and `vvlog2f`. No package installation is necessary. If
+the compiler tools are missing, install Apple's Command Line Tools once:
+
+```sh
+xcode-select --install
+```
+
 Examples:
 
 ```sh
 # Full ARM fp32 sweep, appending to the default results CSVs.
 ./test_cpu.sh arm fp32 --machine "$(hostname -s)"
+
+# Representative Apple-silicon experiment over one million uniformly spaced
+# fp32 bit patterns, written to scratch CSVs.
+scratch_dir="$(mktemp -d /tmp/daie-accelerate.XXXXXX)"
+./test_cpu.sh arm fp32 \
+  --machine "$(hostname -s)-arm-sample" \
+  --sample-count 1048576 \
+  --csv "${scratch_dir}/accuracy.csv" \
+  --error-by-area "${scratch_dir}/error_by_input_area.csv" \
+  --throughput "${scratch_dir}/throughput.csv"
 
 # Full ARM bf16 sweep.
 ./test_cpu.sh arm bf16 --machine "$(hostname -s)"
@@ -151,8 +177,10 @@ Examples:
 
 The main scripts append rows; they do not replace old data.
 
-- `results/accuracy.csv`: exhaustive accuracy statistics for `inv`, `exp2`,
-  and `log2`.
+- `results/accuracy.csv`: accuracy statistics for `inv`, `exp2`, `exp`, and
+  `log2`.
+- `results/error_by_input_area.csv`: accuracy grouped by input sign and
+  exponent field.
 - `results/throughput.csv`: throughput rows for the same exhaustive sweeps.
 - `results/softmax_entropy.csv`: softmax and entropy workload rows.
 

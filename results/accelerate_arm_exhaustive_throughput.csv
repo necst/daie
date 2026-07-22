@@ -1,0 +1,29 @@
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,scalar 1.0f/x,libm,reference,4294967296,1073741824,5.606487,191517758.625,766071034.500,0xa18b3600
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,daie_inv,daie,safe,4294967296,1073741824,9.400101,114226626.288,456906505.154,0x8a336d82
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,daie_inv_unsafe,daie,unsafe,4294967296,1073741824,7.074838,151769103.971,607076415.884,0x1cd07461
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,vdivq_f32(1/x),native,div,4294967296,1073741824,5.758885,186449603.352,745798413.408,0xa18b3600
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,hwy::Div(1/x),highway,accurate,4294967296,1073741824,6.231450,172310108.241,689240432.965,0xa18b3600
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,hwy::ApproximateReciprocal+NR,highway,fast,4294967296,1073741824,6.363656,168730337.404,674921349.614,0xbe2878b9
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,inv,vvrecf,accelerate,vforce,4294967296,1073741824,5.641158,190340675.443,761362701.772,0x48188d9f
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,scalar exp2f,libm,reference,4294967296,1073741824,9.680161,110921897.270,443687589.080,0x0014bef4
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,daie_exp2,daie,safe,4294967296,1073741824,8.864131,121133343.359,484533373.435,0x9a532d9a
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,daie_exp2_unsafe,daie,unsafe,4294967296,1073741824,6.456462,166304986.229,665219944.917,0xd484d9e4
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u35advsimd,sleef,u35,4294967296,1073741824,6.873005,156225962.879,624903851.518,0x6a0c5017
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u10advsimd,sleef,u10,4294967296,1073741824,6.929883,154943716.077,619774864.309,0x6a0c5017
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,hwy::Exp2,highway,accurate,4294967296,1073741824,7.364997,145789852.189,583159408.755,0xed1b7ae1
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,hwy::FastExp2,highway,fast,4294967296,1073741824,7.199059,149150302.005,596601208.019,0x2da88fe5
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp2,vvexp2f,accelerate,vforce,4294967296,1073741824,6.348803,169125081.374,676500325.494,0x22cc820e
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp,scalar expf,libm,reference,4294967296,1073741824,9.639366,111391332.583,445565330.334,0x92ee8586
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp,daie_exp,daie,safe,4294967296,1073741824,9.223094,116418831.251,465675325.005,0x80e94d60
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp,daie_exp_unsafe,daie,unsafe,4294967296,1073741824,6.619359,162212356.816,648849427.263,0x1c400184
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,exp,vvexpf,accelerate,vforce,4294967296,1073741824,6.616089,162292530.224,649170120.898,0xcb82f7e4
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,scalar log2f,libm,reference,4294967296,1073741824,10.827896,99164401.283,396657605.134,0xee398fba
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,daie_log2,daie,safe,4294967296,1073741824,9.371231,114578524.849,458314099.396,0x6f92c147
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,daie_log2_unsafe,daie,unsafe,4294967296,1073741824,6.719872,159786053.068,639144212.271,0xd9a7d100
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,daie_log2_sleef_root_deg4,daie,sleef-root-deg4,4294967296,1073741824,8.890631,120772285.342,483089141.367,0x38a31ea1
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,Sleef_log2f4_u35advsimd,sleef,u35,4294967296,1073741824,7.544173,142327306.651,569309226.604,0x28cea591
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,Sleef_log2f4_u10advsimd,sleef,u10,4294967296,1073741824,10.167670,105603528.045,422414112.181,0x8c032188
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,hwy::Log2,highway,accurate,4294967296,1073741824,7.719356,139097331.954,556389327.814,0x7be53ff8
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,hwy::FastLog2,highway,fast,4294967296,1073741824,7.715799,139161456.124,556645824.496,0xd600180b
+m5-accelerate-exhaustive,neon,fp32,4,accuracy,log2,vvlog2f,accelerate,vforce,4294967296,1073741824,7.643000,140486958.524,561947834.097,0x3732f1d8

@@ -1,0 +1,4 @@
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+local-apple-neon,neon,fp32,4,accuracy,exp,scalar expf,libm,reference,4294967296,1073741824,5.389587,199225251.211,796901004.845,0x92ee8586
+local-apple-neon,neon,fp32,4,accuracy,exp,daie_exp,daie,safe,4294967296,1073741824,4.543925,236302717.144,945210868.577,0x80e94d60
+local-apple-neon,neon,fp32,4,accuracy,exp,daie_exp_unsafe,daie,unsafe,4294967296,1073741824,4.183315,256672477.210,1026689908.840,0x1c400184
