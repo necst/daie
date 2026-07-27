@@ -645,12 +645,126 @@ __m512 daie_exp2(__m512 x) {
     return result;
 }
 
+/* Direct range reduction for e^x and 10^x. See NEON_fp32/DAIE.c for the full
+ * rationale: routing through daie_exp2(x*log2(base)) rounds x*log2(base) once in
+ * float32 (~0.5 ULP), and exp2's exponential sensitivity to its argument blows
+ * that up to as much as 64-76 ULP at the output. Reducing directly in the
+ * original domain with a two-part (hi/lo) constant keeps k*hi exact in float32
+ * (hi has enough trailing zero mantissa bits for |k| < 256), so the reduction
+ * stays accurate well past float32 precision and both functions drop to max 1
+ * ULP.
+ *
+ *   e^x  = 2^k * e^r,   k = round(x*log2e),   r = x - k*ln2
+ *   10^x = 2^k * 10^r,  k = round(x*log2_10), r = x - k*log10(2)
+ *
+ * Coeffs from Polynomials/exp_fit.ipynb (base-e / base-10 direct fit, ULP-norm
+ * loss, degree 6). */
+#define DAIE_LN2_HI       0.693359375f              /* 9 trailing zero mantissa bits */
+#define DAIE_LN2_LO       (-2.1219444005469057e-04f)
+#define DAIE_LOG10_2_HI   0.301025390625f           /* 13 trailing zero mantissa bits */
+#define DAIE_LOG10_2_LO   4.6050389811952976e-06f
+
+/* Finite core: e^x = 2^k * poly(r). k_bias is added into the exponent field so
+ * the wrapper can steer outputs into subnormal range (bias +24, then scale by
+ * 2^-24) or off the overflow boundary (bias -1, scale by 2) WITHOUT perturbing
+ * x or r -- the range-reduced r stays bit-exact, which keeps those paths at ~1
+ * ULP. (Adding a non-integer float shift to a large-magnitude x injects ~30 ULP
+ * because x's ULP at |x|~87 is ~8e-6.) */
+DAIE_ALWAYS_INLINE __m512 daie_exp_finite_core_impl(__m512 x, __m512i k_bias) {
+    // poly(r) ~= e^r on r in [-ln2/2, ln2/2] (max ULP 1, mean ULP 0.11).
+    static const __m512 coeffs[] = {
+        DAIE_ZMM_CONST(1.0000000009203065f),
+        DAIE_ZMM_CONST(1.000000026303844f),
+        DAIE_ZMM_CONST(0.49999989139419376f),
+        DAIE_ZMM_CONST(0.1666646175061993f),
+        DAIE_ZMM_CONST(0.04166889555438921f),
+        DAIE_ZMM_CONST(0.00837151401165137f),
+        DAIE_ZMM_CONST(0.0013794039464323738f),
+    };
+    __m512i k_i = _mm512_cvt_roundps_epi32(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)),
+                                           _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    __m512 k_f = _mm512_cvtepi32_ps(k_i);
+    __m512 r = _mm512_sub_ps(x, _mm512_mul_ps(k_f, _mm512_set1_ps(DAIE_LN2_HI)));
+    r = _mm512_sub_ps(r, _mm512_mul_ps(k_f, _mm512_set1_ps(DAIE_LN2_LO)));
+    __m512 y = daie_horner(r, coeffs, DAIE_ARRAY_LEN(coeffs));
+    __m512 two_to_k = _mm512_castsi512_ps(_mm512_slli_epi32(
+        _mm512_add_epi32(_mm512_add_epi32(k_i, k_bias), _mm512_set1_epi32(127)), 23));
+    return _mm512_mul_ps(two_to_k, y);
+}
+
+DAIE_ALWAYS_INLINE __m512 daie_exp10_finite_core_impl(__m512 x, __m512i k_bias) {
+    // poly(r) ~= 10^r on r in [-log10(2)/2, log10(2)/2] (max ULP 1, mean 0.11).
+    static const __m512 coeffs[] = {
+        DAIE_ZMM_CONST(1.000000000920275f),
+        DAIE_ZMM_CONST(2.3025851535617226f),
+        DAIE_ZMM_CONST(2.6509484794618423f),
+        DAIE_ZMM_CONST(2.034653575843588f),
+        DAIE_ZMM_CONST(1.1713177976927929f),
+        DAIE_ZMM_CONST(0.5418542156088305f),
+        DAIE_ZMM_CONST(0.20558242430158302f),
+    };
+    __m512i k_i = _mm512_cvt_roundps_epi32(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_10)),
+                                           _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    __m512 k_f = _mm512_cvtepi32_ps(k_i);
+    __m512 r = _mm512_sub_ps(x, _mm512_mul_ps(k_f, _mm512_set1_ps(DAIE_LOG10_2_HI)));
+    r = _mm512_sub_ps(r, _mm512_mul_ps(k_f, _mm512_set1_ps(DAIE_LOG10_2_LO)));
+    __m512 y = daie_horner(r, coeffs, DAIE_ARRAY_LEN(coeffs));
+    __m512 two_to_k = _mm512_castsi512_ps(_mm512_slli_epi32(
+        _mm512_add_epi32(_mm512_add_epi32(k_i, k_bias), _mm512_set1_epi32(127)), 23));
+    return _mm512_mul_ps(two_to_k, y);
+}
+
+/* Wrap a finite core with the same special-case machinery daie_exp2 uses: NaN
+ * propagation, underflow to +0, overflow to +inf, and correction paths for
+ * subnormal outputs and the top boundary where 2^k would itself overflow. The
+ * correction steers the *exponent* (integer k_bias) and rescales the output; the
+ * core is evaluated once. Thresholds are the base-2 ones (-150, 128, -126,
+ * 127.5) mapped into the base's own x-domain by multiplying by log(base)/log(2). */
+DAIE_ALWAYS_INLINE __m512 daie_exp_wrap(
+        __m512 x, float uf_thr, float of_thr, float sub_thr, float high_thr,
+        __m512 (*core_fn)(__m512, __m512i)) {
+    const __m512i inf_bits = _mm512_set1_epi32(0x7F800000u);
+    __m512i xi = _mm512_castps_si512(x);
+    __m512i exp_bits = _mm512_and_si512(xi, _mm512_set1_epi32(0x7F800000u));
+    __m512i mant_bits = _mm512_and_si512(xi, _mm512_set1_epi32(0x007FFFFFu));
+
+    __mmask16 nan_mask = _mm512_cmpeq_epi32_mask(exp_bits, inf_bits) &
+                         _mm512_cmpneq_epi32_mask(mant_bits, _mm512_setzero_si512());
+    __mmask16 uf_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(uf_thr), _CMP_LE_OQ);
+    __mmask16 of_mask = _mm512_cmp_ps_mask(x, _mm512_set1_ps(of_thr), _CMP_GE_OQ);
+    __mmask16 subnormal_output_mask =
+        _mm512_cmp_ps_mask(x, _mm512_set1_ps(sub_thr), _CMP_LT_OQ) & ~uf_mask;
+    __mmask16 high_boundary_mask =
+        _mm512_cmp_ps_mask(x, _mm512_set1_ps(high_thr), _CMP_GE_OQ) & ~of_mask;
+
+    // Steer the exponent by an integer bias (exact) instead of shifting x.
+    // Subnormal path: k += 24, then output *= 2^-24. High path: k -= 1, out *= 2.
+    __m512i k_bias = _mm512_setzero_si512();
+    k_bias = _mm512_mask_mov_epi32(k_bias, subnormal_output_mask, _mm512_set1_epi32(24));
+    k_bias = _mm512_mask_mov_epi32(k_bias, high_boundary_mask, _mm512_set1_epi32(-1));
+    __m512 output_scale = _mm512_set1_ps(1.0f);
+    output_scale = _mm512_mask_mov_ps(output_scale, subnormal_output_mask,
+                                      _mm512_set1_ps(5.9604644775390625e-08f));
+    output_scale = _mm512_mask_mov_ps(output_scale, high_boundary_mask,
+                                      _mm512_set1_ps(2.0f));
+
+    __m512 result = _mm512_mul_ps(core_fn(x, k_bias), output_scale);
+    result = _mm512_mask_mov_ps(result, uf_mask, _mm512_setzero_ps());
+    result = _mm512_mask_mov_ps(result, of_mask, _mm512_castsi512_ps(inf_bits));
+    result = _mm512_mask_mov_ps(result, nan_mask, x);
+    return result;
+}
+
 __m512 daie_exp(__m512 x) {
-    return daie_exp2(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_E)));
+    // Base-2 thresholds * ln2: uf -150, of 128, sub -126, high 127.5.
+    return daie_exp_wrap(x, -103.972077f, 88.722839f, -87.336545f, 88.376266f,
+                         daie_exp_finite_core_impl);
 }
 
 __m512 daie_exp10(__m512 x) {
-    return daie_exp2(_mm512_mul_ps(x, _mm512_set1_ps(LOG2_10)));
+    // Base-2 thresholds * log10(2): uf -150, of 128, sub -126, high 127.5.
+    return daie_exp_wrap(x, -45.154499f, 38.531839f, -37.929779f, 38.381324f,
+                         daie_exp10_finite_core_impl);
 }
 
 __m512 daie_pow(__m512 base, __m512 exp) {

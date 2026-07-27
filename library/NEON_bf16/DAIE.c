@@ -372,12 +372,90 @@ __m512 exp2_avx512(__m512 x) {
     return exp2_neon_bf16(x);
 }
 
+/* Direct range reduction for e^x, mirroring NEON_fp32/DAIE.c. The old path
+ * routed through exp2(x*log2e): forming x*log2e rounds once in float32, and
+ * exp2's exponential sensitivity magnifies that error. Reducing in the original
+ * domain -- e^x = 2^k * e^r, k = round(x*log2e), r = x - k*ln2 with a two-part
+ * (hi/lo) ln2 so k*hi is exact in float32 -- keeps the internal float32 value
+ * accurate before the final round to bfloat16. (bfloat16's 7-bit mantissa is
+ * the ultimate precision floor here, so this matches fp32 for consistency more
+ * than for measurable bf16 accuracy.) Coeffs from Polynomials/exp_fit.ipynb
+ * (e^r direct fit, degree 6). */
+static inline float32x4_t exp_core_e_f32(float32x4_t r) {
+    float32x4_t y = vdupq_n_f32(0.0013794039464323738f);
+    y = vfmaq_f32(vdupq_n_f32(0.00837151401165137f), y, r);
+    y = vfmaq_f32(vdupq_n_f32(0.04166889555438921f), y, r);
+    y = vfmaq_f32(vdupq_n_f32(0.1666646175061993f), y, r);
+    y = vfmaq_f32(vdupq_n_f32(0.49999989139419376f), y, r);
+    y = vfmaq_f32(vdupq_n_f32(1.000000026303844f), y, r);
+    y = vfmaq_f32(vdupq_n_f32(1.0000000009203065f), y, r);
+    return y;
+}
+
+// e^x in float32; k_bias is added into the exponent (exact) so the checked path
+// can steer subnormal/overflow outputs without perturbing the reduced r.
+static inline float32x4_t exp_e_reduce_f32(float32x4_t xf, int32x4_t k_bias) {
+    int32x4_t k_i = vcvtq_s32_f32(vrndmq_f32(
+        vaddq_f32(vmulq_f32(xf, vdupq_n_f32(1.4426950408889634f)), vdupq_n_f32(0.5f))));
+    float32x4_t k_f = vcvtq_f32_s32(k_i);
+    float32x4_t r = vsubq_f32(xf, vmulq_f32(k_f, vdupq_n_f32(0.693359375f)));
+    r = vsubq_f32(r, vmulq_f32(k_f, vdupq_n_f32(-2.1219444005469057e-04f)));
+    float32x4_t y = exp_core_e_f32(r);
+    return vmulq_f32(two_to_i32_f32(vaddq_s32(k_i, k_bias)), y);
+}
+
+static inline bfloat16x4_t exp_neon_bf16_unsafe_f32(float32x4_t xf) {
+    return vcvt_bf16_f32(exp_e_reduce_f32(xf, vdupq_n_s32(0)));
+}
+
+static bfloat16x4_t exp_neon_bf16_checked_f32(float32x4_t xf,
+                                              uint16x4_t special_bits) {
+    uint16x4_t nan_mask = is_nan_u16(special_bits);
+
+    // e^x thresholds = base-2 thresholds * ln2. bf16 underflows to 0 below
+    // 2^-134 (uf = -134*ln2); subnormal below 2^-126 (sub = -126*ln2); 2^k
+    // itself overflows at k=128 (of = 128*ln2), boundary at 127.5*ln2.
+    uint16x4_t uf_mask = mask_from_f32(vcleq_f32(xf, vdupq_n_f32(-92.881722f)));
+    uint16x4_t of_mask = mask_from_f32(vcgeq_f32(xf, vdupq_n_f32(88.722839f)));
+    uint16x4_t subnormal_output_mask = mask_and_u16(
+        mask_from_f32(vcltq_f32(xf, vdupq_n_f32(-87.336545f))),
+        mask_not_u16(uf_mask));
+    uint16x4_t high_boundary_mask = mask_and_u16(
+        mask_from_f32(vcgeq_f32(xf, vdupq_n_f32(88.376266f))),
+        mask_not_u16(of_mask));
+
+    uint16x4_t special_mask = mask_or_u16(mask_or_u16(uf_mask, of_mask), nan_mask);
+    uint16x4_t slow_mask = mask_or_u16(
+        special_mask, mask_or_u16(subnormal_output_mask, high_boundary_mask));
+    if (vmaxv_u16(slow_mask) == 0u) {
+        return exp_neon_bf16_unsafe_f32(xf);
+    }
+
+    float32x4_t x_safe = f32_select(xf, vdupq_n_f32(0.0f), special_mask);
+
+    // Steer the exponent by an integer bias (exact) instead of shifting x.
+    // Subnormal: k += 24, out *= 2^-24. High boundary: k -= 1, out *= 2.
+    int32x4_t k_bias = vdupq_n_s32(0);
+    k_bias = vbslq_s32(mask_to_f32_bits(subnormal_output_mask), vdupq_n_s32(24), k_bias);
+    k_bias = vbslq_s32(mask_to_f32_bits(high_boundary_mask), vdupq_n_s32(-1), k_bias);
+
+    float32x4_t core = exp_e_reduce_f32(x_safe, k_bias);
+    float32x4_t output_scale = f32_select(vdupq_n_f32(1.0f),
+                                          vdupq_n_f32(5.9604644775390625e-08f),
+                                          subnormal_output_mask);
+    output_scale = f32_select(output_scale, vdupq_n_f32(2.0f), high_boundary_mask);
+    bfloat16x4_t result = vcvt_bf16_f32(vmulq_f32(core, output_scale));
+
+    result = bf16_select(result, bf16_from_bits(0x0000u), uf_mask);
+    result = bf16_select(result, bf16_from_bits(DAIE_BF16_INF), of_mask);
+    result = bf16_select(result, bf16_from_bits_u16(special_bits), nan_mask);
+    return result;
+}
+
 __m512 exp_avx512_unsafe(__m512 x) {
-    float32x4_t scaled = vmulq_f32(vcvt_f32_bf16(x), vdupq_n_f32(1.4426950408889634f));
-    return exp2_neon_bf16_unsafe_f32(scaled);
+    return exp_neon_bf16_unsafe_f32(vcvt_f32_bf16(x));
 }
 
 __m512 exp_avx512(__m512 x) {
-    float32x4_t scaled = vmulq_f32(vcvt_f32_bf16(x), vdupq_n_f32(1.4426950408889634f));
-    return exp2_neon_bf16_checked_f32(scaled, bf16_to_bits_u16(x), vdup_n_u16(0u));
+    return exp_neon_bf16_checked_f32(vcvt_f32_bf16(x), bf16_to_bits_u16(x));
 }
