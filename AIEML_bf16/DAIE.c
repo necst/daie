@@ -462,10 +462,145 @@ DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> exp2_aie2_bf16_unsafe(aie::vector<b
     return result;
 }
 
+/* Direct range reduction for e^x and 10^x, mirroring NEON_fp32/DAIE.c. The old
+ * path routed through exp2(x*log2(base)); reducing in the original domain --
+ * 2^k * base^r, k = round(x*log2(base)), r = x - k*ln(base) with a two-part
+ * (hi/lo) constant, the reduction accumulated in fp32 (accfloat) -- keeps the
+ * internal value accurate before the final round to bfloat16. k_bias is added
+ * into the exponent (exact) so the wrapper steers subnormal/overflow outputs
+ * without perturbing r. (bfloat16's 7-bit mantissa is the ultimate precision
+ * floor, so this matches the other back-ends for consistency more than for
+ * measurable bf16 accuracy.) Coeffs from Polynomials/exp_fit.ipynb (base-e /
+ * base-10 direct fit, degree 6). */
+#define DAIE_LN2_HI       0.693359375f              /* 9 trailing zero mantissa bits */
+#define DAIE_LN2_LO       (-2.1219444005469057e-04f)
+#define DAIE_LOG10_2_HI   0.301025390625f           /* 13 trailing zero mantissa bits */
+#define DAIE_LOG10_2_LO   4.6050389811952976e-06f
+
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
+exp_e_finite_core(aie::vector<bfloat16, 32> x, aie::vector<int16_t, 32> k_bias) {
+    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.0000000009203065f);
+    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)1.000000026303844f);
+    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.49999989139419376f);
+    const auto c3 = aie::broadcast<bfloat16, 32>((bfloat16)0.1666646175061993f);
+    const auto c4 = aie::broadcast<bfloat16, 32>((bfloat16)0.04166889555438921f);
+    const auto c5 = aie::broadcast<bfloat16, 32>((bfloat16)0.00837151401165137f);
+    const auto c6 = aie::broadcast<bfloat16, 32>((bfloat16)0.0013794039464323738f);
+
+    // k = round(x*log2e); floor rounding is enabled, so add 0.5 first.
+    aie::vector<bfloat16, 32> xm = aie::mul(x, (bfloat16)LOG2_E).to_vector<bfloat16>();
+    aie::vector<int16_t, 32> k_i = aie::to_fixed<int16_t>(aie::add(xm, (bfloat16)0.5f));
+    aie::vector<bfloat16, 32> k_f = int_to_bfloat16(k_i);
+
+    // r = x - k*ln2_hi - k*ln2_lo, accumulated in fp32 (accfloat).
+    aie::accum<accfloat, 32> r_acc;
+    r_acc.from_vector(x);
+    r_acc = aie::mac(r_acc, k_f, aie::broadcast<bfloat16, 32>((bfloat16)(-DAIE_LN2_HI)));
+    r_acc = aie::mac(r_acc, k_f, aie::broadcast<bfloat16, 32>((bfloat16)(-DAIE_LN2_LO)));
+    aie::vector<bfloat16, 32> r = r_acc.to_vector<bfloat16>();
+
+    aie::accum<accfloat, 32> acc;
+    aie::vector<bfloat16, 32> y = c6;
+    acc.from_vector(c5); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c4); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c3); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c2); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c1); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c0); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+
+    aie::vector<int16_t, 32> exp_bits =
+        aie::upshift(aie::add(aie::add(k_i, k_bias), (int16_t)127), 7);
+    aie::vector<bfloat16, 32> two_to_k = aie::vector_cast<bfloat16>(exp_bits);
+    return aie::mul(two_to_k, y).to_vector<bfloat16>();
+}
+
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
+exp10_finite_core(aie::vector<bfloat16, 32> x, aie::vector<int16_t, 32> k_bias) {
+    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000000000920275f);
+    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)2.3025851535617226f);
+    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)2.6509484794618423f);
+    const auto c3 = aie::broadcast<bfloat16, 32>((bfloat16)2.034653575843588f);
+    const auto c4 = aie::broadcast<bfloat16, 32>((bfloat16)1.1713177976927929f);
+    const auto c5 = aie::broadcast<bfloat16, 32>((bfloat16)0.5418542156088305f);
+    const auto c6 = aie::broadcast<bfloat16, 32>((bfloat16)0.20558242430158302f);
+
+    aie::vector<bfloat16, 32> xm = aie::mul(x, (bfloat16)LOG2_10).to_vector<bfloat16>();
+    aie::vector<int16_t, 32> k_i = aie::to_fixed<int16_t>(aie::add(xm, (bfloat16)0.5f));
+    aie::vector<bfloat16, 32> k_f = int_to_bfloat16(k_i);
+
+    aie::accum<accfloat, 32> r_acc;
+    r_acc.from_vector(x);
+    r_acc = aie::mac(r_acc, k_f, aie::broadcast<bfloat16, 32>((bfloat16)(-DAIE_LOG10_2_HI)));
+    r_acc = aie::mac(r_acc, k_f, aie::broadcast<bfloat16, 32>((bfloat16)(-DAIE_LOG10_2_LO)));
+    aie::vector<bfloat16, 32> r = r_acc.to_vector<bfloat16>();
+
+    aie::accum<accfloat, 32> acc;
+    aie::vector<bfloat16, 32> y = c6;
+    acc.from_vector(c5); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c4); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c3); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c2); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c1); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+    acc.from_vector(c0); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+
+    aie::vector<int16_t, 32> exp_bits =
+        aie::upshift(aie::add(aie::add(k_i, k_bias), (int16_t)127), 7);
+    aie::vector<bfloat16, 32> two_to_k = aie::vector_cast<bfloat16>(exp_bits);
+    return aie::mul(two_to_k, y).to_vector<bfloat16>();
+}
+
+/* Wrap a finite core with the special-case machinery from exp2_aie2_bf16: NaN
+ * propagation, underflow to +0, overflow to +Inf, and correction paths for
+ * subnormal outputs (k += 8, out *= 2^-8) and the top boundary (k -= 1, out *=
+ * 2). Thresholds are the base-2 ones (-134,128,-126,127.5) mapped into the
+ * base's own x-domain by multiplying by log(base)/log(2). Templated on the core
+ * so it inlines with no runtime function pointer. */
+template <aie::vector<bfloat16, 32> (*Core)(aie::vector<bfloat16, 32>,
+                                            aie::vector<int16_t, 32>)>
+DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
+exp_base_aie2_bf16(aie::vector<bfloat16, 32> x,
+                   float uf_thr, float of_thr, float sub_thr, float high_thr) {
+    auto xi = as_int16(x);
+    auto nan_mask = is_nan_i(xi);
+    auto uf_mask = aie::le(x, (bfloat16)uf_thr);
+    auto of_mask = aie::ge(x, (bfloat16)of_thr);
+    auto subnormal_output_mask = aie::lt(x, (bfloat16)sub_thr) & ~uf_mask;
+    auto high_boundary_mask = aie_ge_fast_scalar(x, (bfloat16)high_thr) & ~of_mask;
+    auto special_mask = uf_mask | of_mask | nan_mask;
+
+    auto slow_mask = special_mask | subnormal_output_mask | high_boundary_mask;
+    if (slow_mask.empty()) {
+        return Core(x, aie::broadcast<int16_t, 32>(0));
+    }
+
+    // Zero special lanes so the core never rounds Inf/NaN; overwritten below.
+    auto x_safe = aie::select(x, aie::broadcast<bfloat16, 32>((bfloat16)0.0f),
+                              special_mask);
+
+    aie::vector<int16_t, 32> k_bias = aie::broadcast<int16_t, 32>(0);
+    k_bias = aie::select(k_bias, aie::broadcast<int16_t, 32>((int16_t)8),
+                         subnormal_output_mask);
+    k_bias = aie::select(k_bias, aie::broadcast<int16_t, 32>((int16_t)-1),
+                         high_boundary_mask);
+
+    auto result = Core(x_safe, k_bias);
+
+    auto output_scale = aie::broadcast<bfloat16, 32>((bfloat16)1.0f);
+    output_scale = aie::select(output_scale,
+        aie::broadcast<bfloat16, 32>((bfloat16)0.00390625f), subnormal_output_mask);
+    output_scale = aie::select(output_scale,
+        aie::broadcast<bfloat16, 32>((bfloat16)2.0f), high_boundary_mask);
+    result = aie::mul(result, output_scale).to_vector<bfloat16>();
+
+    result = aie::select(result,
+        aie::broadcast<bfloat16, 32>((bfloat16)0x0000), uf_mask);
+    result = aie::select(result, bf16_vec_from_bits(INF_BF16), of_mask);
+    result = aie::select(result, x, nan_mask);
+    return result;
+}
+
 DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32> exp_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x) {
-    aie::accum<accfloat, 32> scaled_acc =
-        aie::mul(x, (bfloat16)LOG2_E);
-    return exp2_aie2_bf16_unsafe(scaled_acc.to_vector<bfloat16>());
+    return exp_e_finite_core(x, aie::broadcast<int16_t, 32>(0));
 }
 
 DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
@@ -536,17 +671,19 @@ exp2_aie2_bf16(aie::vector<bfloat16, 32> x)
 DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 exp_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
-    aie::accum<accfloat, 32> scaled_acc =
-        aie::mul(x, (bfloat16)LOG2_E);
-    return exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
+    // bf16 thresholds: uf = -134*ln2, of/sub/high map the base-2 output limits
+    // into the e^x domain.
+    return exp_base_aie2_bf16<exp_e_finite_core>(
+        x, -92.881722f, 88.722839f, -87.336545f, 88.376266f);
 }
 
 DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
 exp10_aie2_bf16(aie::vector<bfloat16, 32> x)
 {
-    aie::accum<accfloat, 32> scaled_acc =
-        aie::mul(x, (bfloat16)LOG2_10);
-    return exp2_aie2_bf16(scaled_acc.to_vector<bfloat16>());
+    // bf16 thresholds: uf = -134*log10(2), the rest map the base-2 output
+    // limits into the 10^x domain.
+    return exp_base_aie2_bf16<exp10_finite_core>(
+        x, -40.338019f, 38.531839f, -37.929779f, 38.381324f);
 }
 
 DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
