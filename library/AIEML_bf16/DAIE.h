@@ -60,10 +60,4 @@ inline aie::vector<bfloat16, 32> exp10_aie2_bf16(aie::vector<bfloat16, 32> x);
 inline aie::vector<bfloat16, 32> pow_aie2_bf16(aie::vector<bfloat16, 32> base,
                                                 aie::vector<bfloat16, 32> exp);
 
-// ML
-inline aie::vector<bfloat16, 32> sigmoid_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x);
-inline aie::vector<bfloat16, 32> softplus_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x);
-inline aie::vector<bfloat16, 32> elu_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x);
-inline aie::vector<bfloat16, 32> selu_aie2_bf16_unsafe(aie::vector<bfloat16, 32> x);
-
 #endif

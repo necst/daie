@@ -5,6 +5,11 @@ VOTED, the AI-Engine/FPGA accelerator toolkit used to deploy DAIE's approximatio
 kernels (see `../library/`) onto Versal hardware. All commands below are run from
 inside this directory (`cd use_case`).
 
+**Before running anything**, edit the machine-specific paths for your own
+setup: `setup_all.sh` hardcodes Vitis/XRT install locations, and the
+`PLATFORM` variable at the top of `Makefile`, `aie/Makefile`, and
+`fpga/Makefile` defaults to one specific installed Xilinx platform string.
+
 ## 🎯 Info & Description
 This repository contains code and automation for VOTED, a toolkit for education, development and optimization of Versal systems. 
 Voted idea is to follow a bottom-up approach to develop from low level kernels up to the system integration. 
