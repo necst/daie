@@ -1,0 +1,42 @@
+*_debug*
+
+# Generated build artifacts and local metadata.
+.DS_Store
+bin/
+*.o
+*.out
+*.py[cod]
+__pycache__/
+
+# Generated reports and figures.
+*.pdf
+*.png
+
+# use_case/ (Vitis / AI Engine / Vivado) build artifacts.
+use_case/**/Work/
+use_case/**/x86simulator_output/
+use_case/**/aiesimulator_output/
+use_case/**/xnwOut/
+use_case/**/.Xil/
+use_case/**/.ipcache/
+use_case/**/_x/
+use_case/**/vivado*
+use_case/**/*.xpe
+use_case/**/*.xo
+use_case/**/*.xo.*
+use_case/**/*.xclbin
+use_case/**/*.xclbin.*
+use_case/**/*.xsa
+use_case/**/*.ltx
+use_case/**/*.jou
+use_case/**/*.info
+use_case/**/*.str
+use_case/**/*.wdb
+use_case/**/*.wcfg
+use_case/**/*.protoinst
+use_case/**/*.db
+use_case/**/*.html
+use_case/**/libadf.a
+use_case/**/host_overlay.exe
+use_case/**/pl_sample_count*
+use_case/**/ISS_RPC_SERVER_PORT
