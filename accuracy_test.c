@@ -4,7 +4,8 @@
  * Single-invocation accuracy + throughput harness.
  *
  * Per backend (arm fp32 / arm bf16 / avx512 fp32 / avx512 bf16) this binary
- * sweeps the full input bit-pattern range for inv / exp2 / exp / log2 and emits:
+ * sweeps the full input bit-pattern range for log2 / log / log10 / exp2 /
+ * exp / exp10 / inv and emits:
  *   - one accuracy.csv row per (function, candidate) using scalar libm
  *     (rounded to bf16 in bf16 builds) as the universal reference.
  *   - 512 error_by_input_area.csv rows per (function, candidate), one for
@@ -76,11 +77,14 @@ typedef __m512 (*vec_impl_t)(__m512);
 typedef void (*bulk_impl_t)(const float *input, float *output, size_t count);
 
 typedef enum {
-    FUNC_INV = 0,
-    FUNC_EXP2 = 1,
-    FUNC_EXP = 2,
-    FUNC_LOG2 = 3,
-    FUNC_COUNT = 4,
+    FUNC_LOG2 = 0,
+    FUNC_LOG = 1,
+    FUNC_LOG10 = 2,
+    FUNC_EXP2 = 3,
+    FUNC_EXP = 4,
+    FUNC_EXP10 = 5,
+    FUNC_INV = 6,
+    FUNC_COUNT = 7,
 } function_id_t;
 
 typedef enum {
@@ -255,6 +259,9 @@ static double elapsed_seconds(const struct timespec *a,
 #define DAIE_EXP2_UNSAFE daie_exp2_unsafe
 #define DAIE_EXP_UNSAFE daie_exp_unsafe
 #define DAIE_LOG2_UNSAFE daie_log2_unsafe
+#define DAIE_LOG_SAFE   daie_ln
+#define DAIE_LOG10_SAFE daie_log10
+#define DAIE_EXP10_SAFE daie_exp10
 #endif
 
 /* Wrappers used to live here, but the renamed externs (daie_inv,
@@ -285,8 +292,31 @@ static inline float ref_exp_scalar(float x) {
 #endif
     return y;
 }
+static inline float ref_exp10_scalar(float x) {
+    /* exp10f is not ISO C, whereas powf is available on every supported
+     * platform and has the required base-10 semantics. */
+    float y = powf(10.0f, x);
+#if defined(DAIE_PRECISION_BF16)
+    y = round_fp32_to_bf16(y);
+#endif
+    return y;
+}
 static inline float ref_log2_scalar(float x) {
     float y = log2f(x);
+#if defined(DAIE_PRECISION_BF16)
+    y = round_fp32_to_bf16(y);
+#endif
+    return y;
+}
+static inline float ref_log_scalar(float x) {
+    float y = logf(x);
+#if defined(DAIE_PRECISION_BF16)
+    y = round_fp32_to_bf16(y);
+#endif
+    return y;
+}
+static inline float ref_log10_scalar(float x) {
+    float y = log10f(x);
 #if defined(DAIE_PRECISION_BF16)
     y = round_fp32_to_bf16(y);
 #endif
@@ -306,7 +336,39 @@ static inline float ref_log2_scalar(float x) {
 REF_VEC_FN(ref_inv_vec,  ref_inv_scalar)
 REF_VEC_FN(ref_exp2_vec, ref_exp2_scalar)
 REF_VEC_FN(ref_exp_vec,  ref_exp_scalar)
+REF_VEC_FN(ref_exp10_vec, ref_exp10_scalar)
 REF_VEC_FN(ref_log2_vec, ref_log2_scalar)
+REF_VEC_FN(ref_log_vec, ref_log_scalar)
+REF_VEC_FN(ref_log10_vec, ref_log10_scalar)
+
+#if defined(DAIE_PRECISION_BF16)
+/* The bf16 backend only exposes log2/exp2 cores. These adapters use the same
+ * identities as the fp32 DAIE implementations and round at the bf16 API
+ * boundary, so all seven function selections remain available on bf16 Arm. */
+static __m512 bf16_scale_output(__m512 x, vec_impl_t impl, float scale) {
+    float values[VECTOR_SIZE];
+    _mm512_storeu_ps(values, impl(x));
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) values[i] *= scale;
+    return _mm512_loadu_ps(values);
+}
+static __m512 daie_log_bf16(__m512 x) {
+    return bf16_scale_output(x, DAIE_LOG2_SAFE, 0.6931471805599453f);
+}
+static __m512 daie_log10_bf16(__m512 x) {
+    return bf16_scale_output(x, DAIE_LOG2_SAFE, 0.3010299956639812f);
+}
+static __m512 daie_exp10_bf16(__m512 x) {
+    float values[VECTOR_SIZE];
+    _mm512_storeu_ps(values, x);
+    for (unsigned i = 0; i < VECTOR_SIZE; ++i) {
+        values[i] *= 3.321928094887362f;
+    }
+    return DAIE_EXP2_SAFE(_mm512_loadu_ps(values));
+}
+#define DAIE_LOG_SAFE   daie_log_bf16
+#define DAIE_LOG10_SAFE daie_log10_bf16
+#define DAIE_EXP10_SAFE daie_exp10_bf16
+#endif
 
 /* "Native" reciprocal: one hardware fp32 vector divide of 1.0 by x, with no
  * Newton-Raphson refinement loop and no library wrapper. In bf16 builds we
@@ -349,6 +411,14 @@ static void accelerate_exp_bulk(const float *input, float *output, size_t count)
     int n = (int)count;
     vvexpf(output, input, &n);
 }
+static void accelerate_log_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvlogf(output, input, &n);
+}
+static void accelerate_log10_bulk(const float *input, float *output, size_t count) {
+    int n = (int)count;
+    vvlog10f(output, input, &n);
+}
 static void accelerate_log2_bulk(const float *input, float *output, size_t count) {
     int n = (int)count;
     vvlog2f(output, input, &n);
@@ -363,23 +433,47 @@ static void accelerate_log2_bulk(const float *input, float *output, size_t count
 #if defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 16u && !defined(DAIE_PRECISION_BF16)
 static __m512 sleef_exp2_u35(__m512 x) { return Sleef_exp2f16_u35avx512f(x); }
 static __m512 sleef_exp2_u10(__m512 x) { return Sleef_exp2f16_u10avx512f(x); }
+static __m512 sleef_exp_u10(__m512 x) { return Sleef_expf16_u10avx512f(x); }
+static __m512 sleef_exp10_u35(__m512 x) { return Sleef_exp10f16_u35avx512f(x); }
+static __m512 sleef_exp10_u10(__m512 x) { return Sleef_exp10f16_u10avx512f(x); }
 static __m512 sleef_log2_u35(__m512 x) { return Sleef_log2f16_u35avx512f(x); }
 static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f16_u10avx512f(x); }
+static __m512 sleef_log_u35(__m512 x) { return Sleef_logf16_u35avx512f(x); }
+static __m512 sleef_log_u10(__m512 x) { return Sleef_logf16_u10avx512f(x); }
+static __m512 sleef_log10_u10(__m512 x) { return Sleef_log10f16_u10avx512f(x); }
 #define DAIE_HAS_SLEEF 1
 #define DAIE_SLEEF_EXP2_U35_NAME "Sleef_exp2f16_u35avx512f"
 #define DAIE_SLEEF_EXP2_U10_NAME "Sleef_exp2f16_u10avx512f"
+#define DAIE_SLEEF_EXP_U10_NAME "Sleef_expf16_u10avx512f"
+#define DAIE_SLEEF_EXP10_U35_NAME "Sleef_exp10f16_u35avx512f"
+#define DAIE_SLEEF_EXP10_U10_NAME "Sleef_exp10f16_u10avx512f"
 #define DAIE_SLEEF_LOG2_U35_NAME "Sleef_log2f16_u35avx512f"
 #define DAIE_SLEEF_LOG2_U10_NAME "Sleef_log2f16_u10avx512f"
+#define DAIE_SLEEF_LOG_U35_NAME "Sleef_logf16_u35avx512f"
+#define DAIE_SLEEF_LOG_U10_NAME "Sleef_logf16_u10avx512f"
+#define DAIE_SLEEF_LOG10_U10_NAME "Sleef_log10f16_u10avx512f"
 #elif defined(DAIE_ENABLE_SLEEF) && DAIE_VECTOR_SIZE == 4u && !defined(DAIE_PRECISION_BF16)
 static __m512 sleef_exp2_u35(__m512 x) { return Sleef_exp2f4_u35advsimd(x); }
 static __m512 sleef_exp2_u10(__m512 x) { return Sleef_exp2f4_u10advsimd(x); }
+static __m512 sleef_exp_u10(__m512 x) { return Sleef_expf4_u10advsimd(x); }
+static __m512 sleef_exp10_u35(__m512 x) { return Sleef_exp10f4_u35advsimd(x); }
+static __m512 sleef_exp10_u10(__m512 x) { return Sleef_exp10f4_u10advsimd(x); }
 static __m512 sleef_log2_u35(__m512 x) { return Sleef_log2f4_u35advsimd(x); }
 static __m512 sleef_log2_u10(__m512 x) { return Sleef_log2f4_u10advsimd(x); }
+static __m512 sleef_log_u35(__m512 x) { return Sleef_logf4_u35advsimd(x); }
+static __m512 sleef_log_u10(__m512 x) { return Sleef_logf4_u10advsimd(x); }
+static __m512 sleef_log10_u10(__m512 x) { return Sleef_log10f4_u10advsimd(x); }
 #define DAIE_HAS_SLEEF 1
 #define DAIE_SLEEF_EXP2_U35_NAME "Sleef_exp2f4_u35advsimd"
 #define DAIE_SLEEF_EXP2_U10_NAME "Sleef_exp2f4_u10advsimd"
+#define DAIE_SLEEF_EXP_U10_NAME "Sleef_expf4_u10advsimd"
+#define DAIE_SLEEF_EXP10_U35_NAME "Sleef_exp10f4_u35advsimd"
+#define DAIE_SLEEF_EXP10_U10_NAME "Sleef_exp10f4_u10advsimd"
 #define DAIE_SLEEF_LOG2_U35_NAME "Sleef_log2f4_u35advsimd"
 #define DAIE_SLEEF_LOG2_U10_NAME "Sleef_log2f4_u10advsimd"
+#define DAIE_SLEEF_LOG_U35_NAME "Sleef_logf4_u35advsimd"
+#define DAIE_SLEEF_LOG_U10_NAME "Sleef_logf4_u10advsimd"
+#define DAIE_SLEEF_LOG10_U10_NAME "Sleef_log10f4_u10advsimd"
 #endif
 
 /* Highway candidates. The wrapper TU is lane-width agnostic, so the same
@@ -389,6 +483,14 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_inv_safe_vec,    hwy_inv_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_inv_fast_vec,    hwy_fastinv_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_exp2_safe_vec,   hwy_exp2_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_exp2_fast_vec,   hwy_fastexp2_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp_safe_vec,    hwy_exp_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp_fast_vec,    hwy_fastexp_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp10_safe_vec,  hwy_exp10_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_exp10_fast_vec,  hwy_fastexp10_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log_safe_vec,    hwy_log_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log_fast_vec,    hwy_fastlog_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log10_safe_vec,  hwy_log10_f32)
+DAIE_HWY_DECLARE_ADAPTER(hwy_log10_fast_vec,  hwy_fastlog10_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_log2_safe_vec,   hwy_log2_f32)
 DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_HAS_HIGHWAY 1
@@ -396,6 +498,14 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_HWY_INV_FAST_NAME    "hwy::ApproximateReciprocal+NR"
 #define DAIE_HWY_EXP2_SAFE_NAME   "hwy::Exp2"
 #define DAIE_HWY_EXP2_FAST_NAME   "hwy::FastExp2"
+#define DAIE_HWY_EXP_SAFE_NAME    "hwy::Exp"
+#define DAIE_HWY_EXP_FAST_NAME    "hwy::FastExp"
+#define DAIE_HWY_EXP10_SAFE_NAME  "hwy::Exp2(x*log2(10))"
+#define DAIE_HWY_EXP10_FAST_NAME  "hwy::FastExp2(x*log2(10))"
+#define DAIE_HWY_LOG_SAFE_NAME    "hwy::Log"
+#define DAIE_HWY_LOG_FAST_NAME    "hwy::FastLog"
+#define DAIE_HWY_LOG10_SAFE_NAME  "hwy::Log10"
+#define DAIE_HWY_LOG10_FAST_NAME  "hwy::FastLog10"
 #define DAIE_HWY_LOG2_SAFE_NAME   "hwy::Log2"
 #define DAIE_HWY_LOG2_FAST_NAME   "hwy::FastLog2"
 #endif
@@ -411,12 +521,18 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_EXP2_UNSAFE_NAME "exp2_neon_bf16_unsafe"
 #define DAIE_EXP_SAFE_NAME    "exp_avx512"
 #define DAIE_EXP_UNSAFE_NAME  "exp_avx512_unsafe"
+#define DAIE_EXP10_SAFE_NAME  "exp2_neon_bf16(x*log2(10))"
 #define DAIE_LOG2_SAFE_NAME   "log2_neon_bf16"
 #define DAIE_LOG2_UNSAFE_NAME "log2_neon_bf16_unsafe"
+#define DAIE_LOG_SAFE_NAME    "log2_neon_bf16(x)*ln(2)"
+#define DAIE_LOG10_SAFE_NAME  "log2_neon_bf16(x)*log10(2)"
 #define REF_INV_NAME  "scalar 1.0f/x rounded to bf16"
 #define REF_EXP2_NAME "scalar exp2f rounded to bf16"
 #define REF_EXP_NAME  "scalar expf rounded to bf16"
+#define REF_EXP10_NAME "scalar 10^x rounded to bf16"
 #define REF_LOG2_NAME "scalar log2f rounded to bf16"
+#define REF_LOG_NAME "scalar logf rounded to bf16"
+#define REF_LOG10_NAME "scalar log10f rounded to bf16"
 #else
 #define DAIE_INV_SAFE_NAME    "daie_inv"
 #define DAIE_INV_UNSAFE_NAME  "daie_inv_unsafe"
@@ -424,12 +540,18 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #define DAIE_EXP2_UNSAFE_NAME "daie_exp2_unsafe"
 #define DAIE_EXP_SAFE_NAME    "daie_exp"
 #define DAIE_EXP_UNSAFE_NAME  "daie_exp_unsafe"
+#define DAIE_EXP10_SAFE_NAME  "daie_exp10"
 #define DAIE_LOG2_SAFE_NAME   "daie_log2"
 #define DAIE_LOG2_UNSAFE_NAME "daie_log2_unsafe"
+#define DAIE_LOG_SAFE_NAME    "daie_ln"
+#define DAIE_LOG10_SAFE_NAME  "daie_log10"
 #define REF_INV_NAME  "scalar 1.0f/x"
 #define REF_EXP2_NAME "scalar exp2f"
 #define REF_EXP_NAME  "scalar expf"
+#define REF_EXP10_NAME "scalar 10^x"
 #define REF_LOG2_NAME "scalar log2f"
+#define REF_LOG_NAME "scalar logf"
+#define REF_LOG10_NAME "scalar log10f"
 #endif
 
 #if !defined(DAIE_PRECISION_BF16) && DAIE_VECTOR_SIZE == 4u
@@ -438,110 +560,177 @@ DAIE_HWY_DECLARE_ADAPTER(hwy_log2_fast_vec,   hwy_fastlog2_f32)
 #endif
 
 static void build_function_specs(function_spec_t *specs) {
-    /* inv */
-    specs[0] = (function_spec_t){
-        .id = FUNC_INV,
-        .func_name = "inv",
-        .reference_name = REF_INV_NAME,
-        .reference = ref_inv_vec,
-        .candidate_count = 0,
-    };
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_INV_SAFE_NAME,   "daie", "safe",   DAIE_INV_SAFE, NULL};
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_INV_UNSAFE_NAME, "daie", "unsafe", DAIE_INV_UNSAFE, NULL};
-#if defined(DAIE_HAS_NATIVE_INV)
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_NATIVE_INV_NAME, "native", "div", native_inv_vec, NULL};
-#endif
-#if defined(DAIE_HAS_HIGHWAY)
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_HWY_INV_SAFE_NAME, "highway", "accurate", hwy_inv_safe_vec, NULL};
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){DAIE_HWY_INV_FAST_NAME, "highway", "fast",     hwy_inv_fast_vec, NULL};
-#endif
-#if defined(DAIE_HAS_ACCELERATE)
-    specs[0].candidates[specs[0].candidate_count++] =
-        (candidate_t){"vvrecf", "accelerate", "vforce", NULL, accelerate_inv_bulk};
-#endif
-
-    /* exp2 */
-    specs[1] = (function_spec_t){
-        .id = FUNC_EXP2,
-        .func_name = "exp2",
-        .reference_name = REF_EXP2_NAME,
-        .reference = ref_exp2_vec,
-        .candidate_count = 0,
-    };
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_EXP2_SAFE_NAME,   "daie", "safe",   DAIE_EXP2_SAFE, NULL};
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_EXP2_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP2_UNSAFE, NULL};
-#if defined(DAIE_HAS_SLEEF)
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_EXP2_U35_NAME, "sleef", "u35", sleef_exp2_u35, NULL};
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_SLEEF_EXP2_U10_NAME, "sleef", "u10", sleef_exp2_u10, NULL};
-#endif
-#if defined(DAIE_HAS_HIGHWAY)
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_HWY_EXP2_SAFE_NAME, "highway", "accurate", hwy_exp2_safe_vec, NULL};
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){DAIE_HWY_EXP2_FAST_NAME, "highway", "fast",     hwy_exp2_fast_vec, NULL};
-#endif
-#if defined(DAIE_HAS_ACCELERATE)
-    specs[1].candidates[specs[1].candidate_count++] =
-        (candidate_t){"vvexp2f", "accelerate", "vforce", NULL, accelerate_exp2_bulk};
-#endif
-
-    /* exp */
-    specs[2] = (function_spec_t){
-        .id = FUNC_EXP,
-        .func_name = "exp",
-        .reference_name = REF_EXP_NAME,
-        .reference = ref_exp_vec,
-        .candidate_count = 0,
-    };
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_EXP_SAFE_NAME,   "daie", "safe",   DAIE_EXP_SAFE, NULL};
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){DAIE_EXP_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP_UNSAFE, NULL};
-#if defined(DAIE_HAS_ACCELERATE)
-    specs[2].candidates[specs[2].candidate_count++] =
-        (candidate_t){"vvexpf", "accelerate", "vforce", NULL, accelerate_exp_bulk};
-#endif
-
     /* log2 */
-    specs[3] = (function_spec_t){
+    specs[FUNC_LOG2] = (function_spec_t){
         .id = FUNC_LOG2,
         .func_name = "log2",
         .reference_name = REF_LOG2_NAME,
         .reference = ref_log2_vec,
         .candidate_count = 0,
     };
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_LOG2_SAFE_NAME,   "daie", "safe",   DAIE_LOG2_SAFE, NULL};
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_LOG2_UNSAFE_NAME, "daie", "unsafe", DAIE_LOG2_UNSAFE, NULL};
 #if defined(DAIE_HAS_LOG2_SLEEF_ROOT_DEG4)
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_LOG2_SLEEF_ROOT_DEG4_NAME, "daie", "sleef-root-deg4", daie_log2_sleef_root_deg4, NULL};
 #endif
 #if defined(DAIE_HAS_SLEEF)
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_SLEEF_LOG2_U35_NAME, "sleef", "u35", sleef_log2_u35, NULL};
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_SLEEF_LOG2_U10_NAME, "sleef", "u10", sleef_log2_u10, NULL};
 #endif
 #if defined(DAIE_HAS_HIGHWAY)
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_HWY_LOG2_SAFE_NAME, "highway", "accurate", hwy_log2_safe_vec, NULL};
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){DAIE_HWY_LOG2_FAST_NAME, "highway", "fast",     hwy_log2_fast_vec, NULL};
 #endif
 #if defined(DAIE_HAS_ACCELERATE)
-    specs[3].candidates[specs[3].candidate_count++] =
+    specs[FUNC_LOG2].candidates[specs[FUNC_LOG2].candidate_count++] =
         (candidate_t){"vvlog2f", "accelerate", "vforce", NULL, accelerate_log2_bulk};
+#endif
+
+    /* natural log */
+    specs[FUNC_LOG] = (function_spec_t){
+        .id = FUNC_LOG, .func_name = "log", .reference_name = REF_LOG_NAME,
+        .reference = ref_log_vec, .candidate_count = 0,
+    };
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){DAIE_LOG_SAFE_NAME, "daie", "safe", DAIE_LOG_SAFE, NULL};
+#if defined(DAIE_HAS_SLEEF)
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_LOG_U35_NAME, "sleef", "u35", sleef_log_u35, NULL};
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_LOG_U10_NAME, "sleef", "u10", sleef_log_u10, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG_SAFE_NAME, "highway", "accurate", hwy_log_safe_vec, NULL};
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG_FAST_NAME, "highway", "fast", hwy_log_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[FUNC_LOG].candidates[specs[FUNC_LOG].candidate_count++] =
+        (candidate_t){"vvlogf", "accelerate", "vforce", NULL, accelerate_log_bulk};
+#endif
+
+    /* base-10 log */
+    specs[FUNC_LOG10] = (function_spec_t){
+        .id = FUNC_LOG10, .func_name = "log10", .reference_name = REF_LOG10_NAME,
+        .reference = ref_log10_vec, .candidate_count = 0,
+    };
+    specs[FUNC_LOG10].candidates[specs[FUNC_LOG10].candidate_count++] =
+        (candidate_t){DAIE_LOG10_SAFE_NAME, "daie", "safe", DAIE_LOG10_SAFE, NULL};
+#if defined(DAIE_HAS_SLEEF)
+    specs[FUNC_LOG10].candidates[specs[FUNC_LOG10].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_LOG10_U10_NAME, "sleef", "u10", sleef_log10_u10, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_LOG10].candidates[specs[FUNC_LOG10].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG10_SAFE_NAME, "highway", "accurate", hwy_log10_safe_vec, NULL};
+    specs[FUNC_LOG10].candidates[specs[FUNC_LOG10].candidate_count++] =
+        (candidate_t){DAIE_HWY_LOG10_FAST_NAME, "highway", "fast", hwy_log10_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[FUNC_LOG10].candidates[specs[FUNC_LOG10].candidate_count++] =
+        (candidate_t){"vvlog10f", "accelerate", "vforce", NULL, accelerate_log10_bulk};
+#endif
+
+    /* exp2 */
+    specs[FUNC_EXP2] = (function_spec_t){
+        .id = FUNC_EXP2, .func_name = "exp2", .reference_name = REF_EXP2_NAME,
+        .reference = ref_exp2_vec, .candidate_count = 0,
+    };
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_EXP2_SAFE_NAME, "daie", "safe", DAIE_EXP2_SAFE, NULL};
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_EXP2_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP2_UNSAFE, NULL};
+#if defined(DAIE_HAS_SLEEF)
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_EXP2_U35_NAME, "sleef", "u35", sleef_exp2_u35, NULL};
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_EXP2_U10_NAME, "sleef", "u10", sleef_exp2_u10, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP2_SAFE_NAME, "highway", "accurate", hwy_exp2_safe_vec, NULL};
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP2_FAST_NAME, "highway", "fast", hwy_exp2_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[FUNC_EXP2].candidates[specs[FUNC_EXP2].candidate_count++] =
+        (candidate_t){"vvexp2f", "accelerate", "vforce", NULL, accelerate_exp2_bulk};
+#endif
+
+    /* natural exp */
+    specs[FUNC_EXP] = (function_spec_t){
+        .id = FUNC_EXP, .func_name = "exp", .reference_name = REF_EXP_NAME,
+        .reference = ref_exp_vec, .candidate_count = 0,
+    };
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){DAIE_EXP_SAFE_NAME, "daie", "safe", DAIE_EXP_SAFE, NULL};
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){DAIE_EXP_UNSAFE_NAME, "daie", "unsafe", DAIE_EXP_UNSAFE, NULL};
+#if defined(DAIE_HAS_SLEEF)
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_EXP_U10_NAME, "sleef", "u10", sleef_exp_u10, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP_SAFE_NAME, "highway", "accurate", hwy_exp_safe_vec, NULL};
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP_FAST_NAME, "highway", "fast", hwy_exp_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[FUNC_EXP].candidates[specs[FUNC_EXP].candidate_count++] =
+        (candidate_t){"vvexpf", "accelerate", "vforce", NULL, accelerate_exp_bulk};
+#endif
+
+    /* base-10 exp */
+    specs[FUNC_EXP10] = (function_spec_t){
+        .id = FUNC_EXP10, .func_name = "exp10", .reference_name = REF_EXP10_NAME,
+        .reference = ref_exp10_vec, .candidate_count = 0,
+    };
+    specs[FUNC_EXP10].candidates[specs[FUNC_EXP10].candidate_count++] =
+        (candidate_t){DAIE_EXP10_SAFE_NAME, "daie", "safe", DAIE_EXP10_SAFE, NULL};
+#if defined(DAIE_HAS_SLEEF)
+    specs[FUNC_EXP10].candidates[specs[FUNC_EXP10].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_EXP10_U35_NAME, "sleef", "u35", sleef_exp10_u35, NULL};
+    specs[FUNC_EXP10].candidates[specs[FUNC_EXP10].candidate_count++] =
+        (candidate_t){DAIE_SLEEF_EXP10_U10_NAME, "sleef", "u10", sleef_exp10_u10, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_EXP10].candidates[specs[FUNC_EXP10].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP10_SAFE_NAME, "highway", "composed-accurate", hwy_exp10_safe_vec, NULL};
+    specs[FUNC_EXP10].candidates[specs[FUNC_EXP10].candidate_count++] =
+        (candidate_t){DAIE_HWY_EXP10_FAST_NAME, "highway", "composed-fast", hwy_exp10_fast_vec, NULL};
+#endif
+
+    /* reciprocal */
+    specs[FUNC_INV] = (function_spec_t){
+        .id = FUNC_INV, .func_name = "inv", .reference_name = REF_INV_NAME,
+        .reference = ref_inv_vec, .candidate_count = 0,
+    };
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){DAIE_INV_SAFE_NAME, "daie", "safe", DAIE_INV_SAFE, NULL};
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){DAIE_INV_UNSAFE_NAME, "daie", "unsafe", DAIE_INV_UNSAFE, NULL};
+#if defined(DAIE_HAS_NATIVE_INV)
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){DAIE_NATIVE_INV_NAME, "native", "div", native_inv_vec, NULL};
+#endif
+#if defined(DAIE_HAS_HIGHWAY)
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){DAIE_HWY_INV_SAFE_NAME, "highway", "accurate", hwy_inv_safe_vec, NULL};
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){DAIE_HWY_INV_FAST_NAME, "highway", "fast", hwy_inv_fast_vec, NULL};
+#endif
+#if defined(DAIE_HAS_ACCELERATE)
+    specs[FUNC_INV].candidates[specs[FUNC_INV].candidate_count++] =
+        (candidate_t){"vvrecf", "accelerate", "vforce", NULL, accelerate_inv_bulk};
 #endif
 }
 
@@ -872,9 +1061,10 @@ static void print_usage(const char *argv0) {
             "          [--throughput THROUGHPUT.csv] [--machine NAME]\n"
             "          [--abs-max NONNEGATIVE_FLOAT]\n"
             "          [--sample-count POSITIVE_INTEGER]\n"
-            "          [--function inv|exp2|exp|log2]\n"
+            "          [--function log2|log|log10|exp2|exp|exp10|inv]\n"
             "\n"
-            "Sweeps the full input bit-pattern range for inv, exp2, exp, log2 against\n"
+            "Sweeps the full input bit-pattern range for log2, log, log10, exp2,\n"
+            "exp, exp10, and inv against\n"
             "the scalar libm reference. Emits one accuracy CSV row per candidate\n"
             "512 sign/exponent error rows per candidate, and one throughput CSV\n"
             "row per candidate + reference.\n",

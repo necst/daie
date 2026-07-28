@@ -60,8 +60,18 @@ void hwy_exp2_f32(const float* in, float* out) {
 void hwy_log_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::Log(d, v); });
 }
+void hwy_log10_f32(const float* in, float* out) {
+    hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::Log10(d, v); });
+}
 void hwy_log2_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::Log2(d, v); });
+}
+void hwy_exp10_f32(const float* in, float* out) {
+    hwy_wrap::apply(in, out, [](auto d, auto v) {
+        // Highway has no Exp10 primitive. Use its Exp2 primitive with the
+        // correctly rounded fp32 log2(10) scale, matching DAIE's definition.
+        return hn::Exp2(d, hn::Mul(v, hn::Set(d, 3.321928094887362f)));
+    });
 }
 
 void hwy_fastexp_f32(const float* in, float* out) {
@@ -73,8 +83,16 @@ void hwy_fastexp2_f32(const float* in, float* out) {
 void hwy_fastlog_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::FastLog(d, v); });
 }
+void hwy_fastlog10_f32(const float* in, float* out) {
+    hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::FastLog10(d, v); });
+}
 void hwy_fastlog2_f32(const float* in, float* out) {
     hwy_wrap::apply(in, out, [](auto d, auto v) { return hn::FastLog2(d, v); });
+}
+void hwy_fastexp10_f32(const float* in, float* out) {
+    hwy_wrap::apply(in, out, [](auto d, auto v) {
+        return hn::FastExp2(d, hn::Mul(v, hn::Set(d, 3.321928094887362f)));
+    });
 }
 
 // Reciprocal baseline: accurate = platform fp32 division; fast = SIMD estimate

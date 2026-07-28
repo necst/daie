@@ -16,13 +16,13 @@ print_usage() {
     cat <<EOF
 Usage: $0 <arm|avx512> [fp32|bf16] [--machine NAME] [--csv PATH]
        [--error-by-area PATH] [--throughput PATH]
-       [--function inv|exp2|exp|log2] [--sample-count N] [--abs-max X]
+       [--function log2|log|log10|exp2|exp|exp10|inv]
+       [--sample-count N] [--abs-max X]
 
-Tests inv / exp2 / exp / log2 on the selected backend, evaluating every DAIE
-candidate and available optional comparison against scalar libm. The default
-is an exhaustive bit-pattern sweep; --sample-count selects an evenly spaced
-full-bitspace sample. Apple Accelerate/vForce is enabled automatically for
-macOS ARM fp32 builds.
+Tests log2 / log / log10 / exp2 / exp / exp10 / inv on the selected backend,
+evaluating every DAIE candidate and available SLEEF, Highway, and Accelerate
+comparison against scalar libm. The default is an exhaustive bit-pattern
+sweep; --sample-count selects an evenly spaced full-bitspace sample.
 
 Defaults:
   --csv         ${RESULTS_DIR}/accuracy.csv

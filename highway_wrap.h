@@ -22,12 +22,16 @@ extern "C" {
 
 void hwy_exp_f32(const float* in, float* out);
 void hwy_exp2_f32(const float* in, float* out);
+void hwy_exp10_f32(const float* in, float* out);
 void hwy_log_f32(const float* in, float* out);
+void hwy_log10_f32(const float* in, float* out);
 void hwy_log2_f32(const float* in, float* out);
 
 void hwy_fastexp_f32(const float* in, float* out);
 void hwy_fastexp2_f32(const float* in, float* out);
+void hwy_fastexp10_f32(const float* in, float* out);
 void hwy_fastlog_f32(const float* in, float* out);
+void hwy_fastlog10_f32(const float* in, float* out);
 void hwy_fastlog2_f32(const float* in, float* out);
 
 void hwy_inv_f32(const float* in, float* out);

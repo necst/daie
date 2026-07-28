@@ -39,12 +39,14 @@ script prints a warning.
 
 ## CPU Accuracy And Throughput
 
-Use `test_cpu.sh` for `inv`, `exp2`, `exp`, and `log2` sweeps.
+Use `test_cpu.sh` for `log2`, `log`, `log10`, `exp2`, `exp`, `exp10`, and
+`inv` sweeps.
 
 ```sh
 ./test_cpu.sh <arm|avx512> [fp32|bf16] [--machine NAME] \
   [--csv PATH] [--error-by-area PATH] [--throughput PATH] \
-  [--function inv|exp2|exp|log2] [--sample-count N] [--abs-max X]
+  [--function log2|log|log10|exp2|exp|exp10|inv] \
+  [--sample-count N] [--abs-max X]
 ```
 
 Supported targets:
@@ -76,9 +78,14 @@ The reciprocal section includes:
 - Google Highway reciprocal candidates when available:
   `hwy::Div(1/x)` and `hwy::ApproximateReciprocal+NR`.
 
-On Apple silicon, fp32 runs also include Accelerate/vForce's `vvrecf`,
-`vvexp2f`, `vvexpf`, and `vvlog2f`. No package installation is necessary. If
-the compiler tools are missing, install Apple's Command Line Tools once:
+For fp32, installed SLEEF and Highway implementations are registered for every
+function they provide. Highway does not expose an `Exp10` primitive, so that
+row is explicitly labeled as the composition `Exp2(x*log2(10))`; SLEEF does
+not expose a reciprocal primitive. On Apple silicon, runs also include the
+corresponding Accelerate/vForce functions where available (`vvrecf`,
+`vvexp2f`, `vvexpf`, `vvlog2f`, `vvlogf`, and `vvlog10f`). No package
+installation is necessary. If the compiler tools are missing, install Apple's
+Command Line Tools once:
 
 ```sh
 xcode-select --install
