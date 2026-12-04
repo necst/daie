@@ -205,3 +205,8 @@ The main scripts append rows; they do not replace old data.
 
 For one-off checks, pass `--csv` / `--throughput` paths under `/tmp` or another
 scratch directory.
+
+## License
+
+DAIE source code is available under the [MIT License](LICENSE).
+Bundled third-party code is covered by the license notices included with it.
