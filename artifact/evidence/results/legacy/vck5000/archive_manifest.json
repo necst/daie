@@ -1,0 +1,164 @@
+{
+  "reason": "Superseded by fixed-seed sparse/dense VCK5000 application matrix",
+  "current_dataset": "results/vck5000_sparse_dense/20261006_224459",
+  "moved": [
+    {
+      "original": "results/results_aie",
+      "archived": "results/legacy/vck5000/results_aie",
+      "files": 62,
+      "sha256": {
+        "results_aie/DAIE_1plus16_1024_1024.csv": "b22ac6ab4b6b2a62f8f8342afc8e0c61c205f74056ee589f2bd985074e5d064e",
+        "results_aie/DAIE_1plus16_2048_2048.csv": "984c8135f6acfaf97c0ec8b7e41c6bdd8cc67267a7856d759765e33ec5c77d77",
+        "results_aie/DAIE_1plus16_4096_4096.csv": "a2e74310ae19d522d68310c6756d8908db3b99fe0d095dd584509a24c1416583",
+        "results_aie/DAIE_1plus16_512_512.csv": "907abeb721e220f5eac3fc966a4462da97d8b71c414f241100fe121382fcbb24",
+        "results_aie/DAIE_1plus1_1024_1024.csv": "a5e5c7391968b0a69104e4fea45612fb2e2beb31b2467d2db705d84b2e26fe05",
+        "results_aie/DAIE_1plus1_2048_2048.csv": "c465663429b155366189d482933ba0fe2fa9f23cd48b89f6c5f3e0a9d253bd10",
+        "results_aie/DAIE_1plus1_4096_4096.csv": "e8c65040b3e328bfd2c7f4db4b75853d7cfec3ebe0cdedbdca5e8e94a5f6eca6",
+        "results_aie/DAIE_1plus1_512_512.csv": "7b1214d99a163914b5cdaf0e6cc6bba5a6b3fe4784889462d55ba17d6e504b07",
+        "results_aie/DAIE_1plus32-16-2_1024_1024.csv": "094db970f786fe15cf1926043f4d2942ac1a5d40918d73127736350fef664089",
+        "results_aie/DAIE_1plus32-16-2_2048_2048.csv": "0e16c14c27d569b742312df19567d1cc3868f0c04f462c80dae5259417375512",
+        "results_aie/DAIE_1plus32-16-2_4096_4096.csv": "a42f9381b6fbb39e1953b683a73db92a51fe8ffd924530c756d4642a353c8940",
+        "results_aie/DAIE_1plus32-16-2_512_512.csv": "9a0ed266bf762fce121803be5acee3232248d09f701097f33de699f4d623e0e2",
+        "results_aie/DAIE_1plus32-8-4_1024_1024.csv": "a9bdbce6cabc55395ffc0e6c83b03f0e7dd4a7603e89d9806178aa5d3c7a1ba2",
+        "results_aie/DAIE_1plus32-8-4_2048_2048.csv": "68ddc63e18317daa378a9506dfa092bc7710f9c47d943d4271e7b6481b57944f",
+        "results_aie/DAIE_1plus32-8-4_4096_4096.csv": "70c3c0ff6510d73b196f534bf32d6ed9fd700373f56f7104204b2d14fe76132e",
+        "results_aie/DAIE_1plus32-8-4_512_512.csv": "ae617fff540f86b628757724335523f58ec75475feaf0531fc58e3e2aa419e50",
+        "results_aie/DAIE_1plus8_1024_1024.csv": "75180b06396466894f874204e9a0e319a89750de4e6f0ebf9d38447e10f16e61",
+        "results_aie/DAIE_1plus8_2048_2048.csv": "75346de913f38ee972e03adc8872c7ae53904eb3afead62056b3c75236d74244",
+        "results_aie/DAIE_1plus8_4096_4096.csv": "a3142d5808efa75e2c05df1e99faefb6f9cf230f4c8af9be5a1ec3e4e8f60fa2",
+        "results_aie/DAIE_1plus8_512_512.csv": "8e78417ce76ccdb947fe2acdbf03b2cd003ec3d7c36a9be36b763b839385c21d",
+        "results_aie/DAIE_Hephaestus-32-32-BRAM_1024_1024.csv": "3ec318dfcb6d66df00a495d7c00894ec433a6ab520c31b225045f797cb11a434",
+        "results_aie/DAIE_Hephaestus-32-32-BRAM_2048_2048.csv": "469a24853050ec2e87c3996546a3582fc4ee7a742b28a58e5ec9e138bb5736ba",
+        "results_aie/DAIE_Hephaestus-32-32-BRAM_4096_4096.csv": "8660bb611d9685d54e0a4e911ff6761afe5f9da671090f3761c9fc8ecec1af6c",
+        "results_aie/DAIE_Hephaestus-32-32-BRAM_512_512.csv": "951adf4d1545e16b0bc5c41d74bda25ec79e594877da8258cccaa6d62038ac0a",
+        "results_aie/DAIE_Hephaestus-32-32-URAM_1024_1024.csv": "8060a3a2e92a4eab121dc63247896cdca3299a26703ba3945ef81fd8951822c1",
+        "results_aie/DAIE_Hephaestus-32-32-URAM_2048_2048.csv": "a3163e672d1507c1322ae8a873e5cdf04d49ce4e0c108de76c5837b9c4520b92",
+        "results_aie/DAIE_Hephaestus-32-32-URAM_4096_4096.csv": "24f2e8fab47a6c0de5bb06d2327ab1ca937289bcdc01259057d21ab88ed9c94e",
+        "results_aie/DAIE_Hephaestus-32-32-URAM_512_512.csv": "e44b7d20c698f8bb565ff0eac10c6ebe9779e6ba1151f451deac81b755e56b6a",
+        "results_aie/hephaestus_bram_1024x1024_10rep.csv": "d556a2e8530ad158ac48f995fbbf26100998f8422ee1178b1f0753e3838c7ba7",
+        "results_aie/hephaestus_bram_1024x1024_50rep.csv": "d3df6d85a2405a00cda8be0e8bef686f13b8d09bea1f3808137fbdfd1ad0126d",
+        "results_aie/hephaestus_bram_2048x2048_10rep.csv": "688af4afaca01d728970139f9763873ec368008c121472b191c96b5a49eddb17",
+        "results_aie/hephaestus_bram_2048x2048_50rep.csv": "22aba707770db4105735459df25eb594f04c21dc4bd29adffc0899396a69fa59",
+        "results_aie/hephaestus_bram_4096x4096_10rep.csv": "5e0c0e38215591dba01699e1f716b4e6d9442eef2a642a9b6ebebd86a38ba5ac",
+        "results_aie/hephaestus_bram_4096x4096_50rep.csv": "30a219517843382f010dc3b36a150bb6d708ea60ac6239aaefee144b1f3752eb",
+        "results_aie/hephaestus_bram_512x512_10rep.csv": "51aa72ed44c8984037f077f2cf72a7186635d822033b9ed2a4f758efcb423897",
+        "results_aie/hephaestus_bram_512x512_50rep.csv": "cc099ec21d49396bb2ef03074f779369c1052f5f1ded7f3c210e98c753047c7e",
+        "results_aie/hephaestus_scalar_1plus1_1024x1024_10rep.csv": "cb6edd0effada48c85e0a4f4f4a62721e0d35c6331aae1548e129e7e0ba5aaf6",
+        "results_aie/hephaestus_scalar_1plus1_1024x1024_50rep.csv": "e8b42d1c034e99a096f9436bd63c0a67b8ef9fb8392f47f7e3a91ce4622e0bf3",
+        "results_aie/hephaestus_scalar_1plus1_2048x2048_10rep.csv": "803cbf5c12944ba565f8d18b71483cb8e75aa8a41a90ebb142f275103aa06e23",
+        "results_aie/hephaestus_scalar_1plus1_2048x2048_50rep.csv": "4afdc58308073e3c1b1fe436d0de963d21c76670b1e9578b08631c5597584b5b",
+        "results_aie/hephaestus_scalar_1plus1_4096x4096_10rep.csv": "d8ce346d2f632a0731b7c3081f6e75264200b37feb35804fda9c89cf7111c9ab",
+        "results_aie/hephaestus_scalar_1plus1_4096x4096_50rep.csv": "f61682301cfe9be04494802c44ffaffb6b1eea5df2288e5db5a829b44a1c4f3a",
+        "results_aie/hephaestus_scalar_1plus1_512x512_10rep.csv": "8ec5e20015d1bcebb1cd8c7f471054c1cf49a9646e210af182d3e40a743215d5",
+        "results_aie/hephaestus_scalar_1plus1_512x512_50rep.csv": "4a6ee8b56a7d291a764711cce35cbc3fc1c845e16bad3ca4586205308145b8c2",
+        "results_aie/hephaestus_uram_1024x1024_10rep.csv": "19509ff4e2edc1e91955635ecc954576e6e6f725dd6541800e22cd9bf7a9df7b",
+        "results_aie/hephaestus_uram_1024x1024_50rep.csv": "5e419cdbdcdb5084b2ebb5e7c53d07c201227a39220fdddb0a88ca2f1abd426f",
+        "results_aie/hephaestus_uram_2048x2048_10rep.csv": "45d689da8bdc1c8f7548bcd854eb74bd7b1a8219a73b719505eb33e498f11323",
+        "results_aie/hephaestus_uram_2048x2048_50rep.csv": "1f54c24f99b22655bb44adcaadad25e209bba2fcee587ec4192fb6d936cbc195",
+        "results_aie/hephaestus_uram_4096x4096_10rep.csv": "2d3af586a35a436f7b4fbaf1917d0e3b33a8c51899a08e41670eadb739348ee3",
+        "results_aie/hephaestus_uram_4096x4096_50rep.csv": "ab96c0fc9b38ce38b9d6c709b99c9fcb90c8fd522d54a8ea9b1e0178f8e61ac9",
+        "results_aie/hephaestus_uram_512x512_10rep.csv": "1e1e3ccffd225a3d8730a0fb4870dda4e46f0ee88702f7f7f3d4aad59ba351f0",
+        "results_aie/hephaestus_uram_512x512_50rep.csv": "8525147d91251a3c09485d248c1b5522dfaf31f2e1e3ab5cb6f5a452b5f942ab",
+        "results_aie/hephaestus_uram_v2_1024x1024_10rep.csv": "47d32fad55c3882fb4d693c2673e3f80d08904ef34b51460187fe9c1acccda80",
+        "results_aie/hephaestus_uram_v2_1024x1024_50rep.csv": "79a51f02cbfdd0671b5f8369dec71bee29a97c6ffab1208e96db354d1a4b33c4",
+        "results_aie/hephaestus_uram_v2_2048x2048_10rep.csv": "3fdbe26aa66b17cb98d15b6479c716de1df0ecac6efd520440cfdddaf210e644",
+        "results_aie/hephaestus_uram_v2_2048x2048_50rep.csv": "fe24f00d35f179cec464a00db70d226fe935bf8f3970488c529f74ec2374fe56",
+        "results_aie/hephaestus_uram_v2_4096x4096_10rep.csv": "f39b494b4ee351d3bc9cf1ec961e0d9c9d145f094e1a548dcb4f1e895509473b",
+        "results_aie/hephaestus_uram_v2_4096x4096_50rep.csv": "898c8ee4548d54fe8b0530eae92b15a0f56c4d9649a93fdb83fe055ca42a9145",
+        "results_aie/hephaestus_uram_v2_512x512_10rep.csv": "1de9e377b8854804052f548c385a1d26d0c5741dc0e1ff22ccad82c21f4a6100",
+        "results_aie/hephaestus_uram_v2_512x512_50rep.csv": "fa91c8dd4fbd2fb545b0e767696475765ea6f21273bb64961460a402639b6d25",
+        "results_aie/host_code.cpp": "a2ad18278db043992b338cface35ab39800bf53e16fdc114b61b4f97d3bdd767",
+        "results_aie/results.zip": "f82d43db69ebc449efbe6f0c82745505f60c4defb4e573034e8dee6eae99ccd8"
+      }
+    },
+    {
+      "original": "results/ablation_aie",
+      "archived": "results/legacy/vck5000/ablation_aie",
+      "files": 16,
+      "sha256": {
+        "ablation_aie/ablation_report.md": "4ccb1fbd89dfff4e16c1b46cef28dec62ed1b8e7e1457e017f814c7d91fbaf02",
+        "ablation_aie/comparisons_vs_hephaestus.csv": "7a15252f9d99bffb670e65c77e918e34c87bfc54e00d0b0fdecc4d3748bfbabe",
+        "ablation_aie/data_quality.csv": "7dc39e64c0fab9ef506fa9f51c7cc257625f72c36d18c074143f27b65b7332de",
+        "ablation_aie/hephaestus_memory_ablation.csv": "e0071a8ca5c6c2d0c790c2e370a54caf88641157741f89a368eec1e9b5cf3451",
+        "ablation_aie/hybrid_scaling.csv": "51c71bccec7035ca0ffac050d436bfb3c6fed92dd048861181a0a8dea9dd38be",
+        "ablation_aie/latency_ablation.pdf": "c05f1dff669a2b5315c4d932bf590bc70b1a6edb4706afff7a3296d37b10ad7c",
+        "ablation_aie/latency_ablation.png": "9517ccf07db73bc3cb781f0a205797b80cd9dc3a0fb416da2ea530a015abbafd",
+        "ablation_aie/speedup_vs_best_hephaestus.pdf": "3923652ecc9c9da7b0724a4b3e8a8e2c7ca37857b52c6a17bf5727206e960a6d",
+        "ablation_aie/speedup_vs_best_hephaestus.png": "25704ee8dd1c89fef154abf74e2990561309021ddfa8588da5c8a4c6f493e4f6",
+        "ablation_aie/summary.csv": "ca01d77368a7e49d945259ebf0ed9d3ad45bbf9b0f29431eb74e1afd01cb6742",
+        "ablation_aie/time_breakdown.pdf": "44d838aadfcbf6b613bbd25d6fb5fa8f186d127700ea8652ddc8d1a7e0f79731",
+        "ablation_aie/time_breakdown.png": "14eb439fbb5586b6e3acf2b3a1a178840694cee64a77de345953115ab2cb8d9b",
+        "ablation_aie/uram_bin_width_ablation.pdf": "45f574eab84baeb5d2571b60089f2525a2b89a5150806b6e20d6959b898e5fcf",
+        "ablation_aie/uram_bin_width_ablation.png": "58d70a3a679eee897035c3d910edd1d4f81c51a6f55d00f1b4d0b270abfde450",
+        "ablation_aie/uram_bin_width_comparison.csv": "b33c2e6ec89a02a8d5c3dcb202e2e9dd1e093fc2518e9161bf6b0e29176f3cde",
+        "ablation_aie/uram_bin_width_summary.csv": "3ae24822f28cf96053b26b91ff6664d5fb15094077d67fbba58562fde89c1f48"
+      }
+    },
+    {
+      "original": "results/vck5000",
+      "archived": "results/legacy/vck5000/vck5000",
+      "files": 3,
+      "sha256": {
+        "vck5000/vck5000_accuracy_performance.csv": "63f53858412fd040ab8ebcba26ddd332090d8af7cdd426d986626638c5ec129d",
+        "vck5000/vck5000_accuracy_performance.tex": "85b4de616dc508ae730d7549302fbba2ee4dfc4b5db0776d3a1480763b437d74",
+        "vck5000/vck5000_accuracy_performance_tradeoff.svg": "964a328c4980486030fb041beeb9f0476e74bfc53deb2803d541fb8eee7f1338"
+      }
+    },
+    {
+      "original": "results/_aie_helpers.py",
+      "archived": "results/legacy/vck5000/_aie_helpers.py",
+      "files": 1,
+      "sha256": {
+        "_aie_helpers.py": "a3ab12bc96cc62053b53747e70f3692597de8be4dd0f40ac97ec81fd59606ccd"
+      }
+    },
+    {
+      "original": "results/analyze_hephaestus_ablation.py",
+      "archived": "results/legacy/vck5000/analyze_hephaestus_ablation.py",
+      "files": 1,
+      "sha256": {
+        "analyze_hephaestus_ablation.py": "7aaad440a6c0420d4532f9522afc5858b6b3487f3b85d291d6b2514c4700653e"
+      }
+    },
+    {
+      "original": "results/analyze_vck5000_tradeoff.py",
+      "archived": "results/legacy/vck5000/analyze_vck5000_tradeoff.py",
+      "files": 1,
+      "sha256": {
+        "analyze_vck5000_tradeoff.py": "a9ca7a10a1a0430d12c9100e9dac115713d7213bafd778734e75fe5d453f5b35"
+      }
+    },
+    {
+      "original": "results/regenerate_visualize_results_aie.py",
+      "archived": "results/legacy/vck5000/regenerate_visualize_results_aie.py",
+      "files": 1,
+      "sha256": {
+        "regenerate_visualize_results_aie.py": "4184b76e5d5d3929cd98f487874c58d6879b861d6597a85cc038db624468476d"
+      }
+    },
+    {
+      "original": "results/visualize_results_aie.ipynb",
+      "archived": "results/legacy/vck5000/visualize_results_aie.ipynb",
+      "files": 1,
+      "sha256": {
+        "visualize_results_aie.ipynb": "76ed992a2594f2f313913e4af918f4504e66db51d28ac33b06b72c4c0f813801"
+      }
+    },
+    {
+      "original": "results/plots/latency_energy_grouped_barplots.pdf",
+      "archived": "results/legacy/vck5000/plots/latency_energy_grouped_barplots.pdf",
+      "files": 1,
+      "sha256": {
+        "plots/latency_energy_grouped_barplots.pdf": "f2729ca94e0c6f2faedf2a49543c414800fa2341f68b57e94b8d96fbae72ebde"
+      }
+    },
+    {
+      "original": "results/plots/latency_energy_grouped_barplots_horizontal.pdf",
+      "archived": "results/legacy/vck5000/plots/latency_energy_grouped_barplots_horizontal.pdf",
+      "files": 1,
+      "sha256": {
+        "plots/latency_energy_grouped_barplots_horizontal.pdf": "59475818dce0c949c3c3f055a1d77fcb99a5c1adf94db1edd65b54dac0e01fb2"
+      }
+    }
+  ]
+}

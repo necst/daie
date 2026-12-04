@@ -1,0 +1,1857 @@
+
+===== PAGE 1 =====
+We thank the Reviewers for their constructive feedback that helped us improve the paper.
+General-1: Title mismatch. General-1: Title mismatch. We apologize for the confusion. AI Engine (AIE) is not Artificial
+Intelligence[link1], it is AMD’s technical term for a computing fabric[link2]. We changed the title to XDNA, an alternative
+AMD name for AIE[link3], and we introduce both names in the abstract and in §I.
+Method-1: Differences w.r.t. PPAM2013 and AIE/BF16 constraints. We thank for pointing this out, we updated §III, citing
+PPAM2013 as prior work establishing the principles of LUT-free, division-free, branch-avoiding SIMD elementary functions.
+Briefly, our work mainly differs in (i) the target precision and consequent trade-offs, (ii) the complete absence of double
+and double-word arithmetic, and (iii) the reciprocal computation, which avoids reciprocal-estimate instructions, as they are
+unavailable on AIEs. Combined, these three differences ensure a broader portability of our research – as double data type is
+not always supported or compliant with IEEE standards – at the cost of handling the trade-offs highlighted in our manuscript.
+Method-2: Performance degradation risk for unintended instruction scheduling. We rely on pre-existing library functions
+to implement the primitives, without imposing any compilation or scheduling constraint. In this way, DAIE primitives are seen
+as standard user-input code that can be inlined or combined with scheduling pragmas, e.g., for barriers creation, for arbitrary
+composition or compiler scheduling optimizations. We built more complex kernels (i.e., SoftMax and entropy) to (partially)
+capture primitives integration effects. A systematic study on compiler optimizations to improve VLIW scheduling is beyond
+the scope of this work. §V-A-“DAIE implementation considerations for AMD AI Engines (AIEs)” adds such missing details.
+Evaluation-1: Performance comparison of scalar/API vs. DAIE primitives. We now report execution cycles (CC) and
+cycles per element (CC/el) for both generations: we added few details in the abstract, Table VI for first-generation AIE (§V-B),
+and extended Table VII with the same two metrics for AIE-ML (§V-C).
+Evaluation-2: Error metric, acceptance tolerance used for CPU-baseline correctness (§VII), differences in observed
+MI. Our application-level metric is the absolute error on the computed mutual information, measured against a software
+reference computed on CPU, and we now report it in §VII-B. The error is largest for small images, in the order of 10−3 at
+512 ×512, and decreases with the image size down to 10−4 at 4096 ×4096: larger images yield larger histogram counts, so
+the probability estimates entering the logarithm become less sensitive to the approximation.
+Evaluation-3: Throughput, average per-element latency change w.r.t vector length of input data. §V-C now includes
+Figure 5 to illustrate such an experiment. Both the LUT-based MLIR-AIE implementation and the polynomial-based DAIE
+implementations of the exponential primitive maintain a constant throughput in terms of cc/elements once the vector size of
+the SIMD units is reached (16 for LUT, 32 for DAIE). Notably, adding the exception handling slows down performance;
+however, the existing LUT-based version does not perform exception handling either.
+Evaluation-4: Approximation impact on the overall application. We report the absolute MI error (accelerator vs software
+reference) in §VII-B: around 10−3 at 512 ×512 images and decreases to 10−4 at 4096 ×4096. This error is the same or lower
+than the FPGA baseline, that reported an accuracy of 99.6% in the end-to-end image registration application.
+Evaluation-5: Clarify ULP approach. §V-A-“ULP methodology” aims at clarifying it. We compute the ULP error as the
+distance between the ordered IEEE-754 representation of the DAIE result and a scalar reference result. For example, for FP32
+we exhaustively sweep the evaluated input domain and compare against the system scalar libm; signed zeros are treated as equal,
+while NaNs and infinities are handled separately. Polynomial fitting/selection is performed independently using high-precision
+reference arithmetic and minimises worst-case target-format ULP error. We will also clarify with public code.
+Results-1: Clarify on safe/unsafe results. We added §V-A-“DAIE safe and unsafe” and specified the version used in
+every claim. They are not high- and low-accuracy versions of the same primitive: safe, valid over the entire input space, and
+unsafe, which assumes inputs inside a documented range that guarantees inputs and outputs to be normal FP values. An
+increased error of unsafe is the result of an evaluation out of the boundary of their supported range, rather than a reflection
+of lower accuracy across the whole input space. Similarly, a latency increase of safe comes from the need to handle the
+exceptions such as infinities, NaNs, and subnormals. This overhead is significant, yet it is unnecessary in many workloads
+where inputs are bounded by construction. For instance, the entropy kernel by construction requires computing logarithms in
+[0, 1]. For this reason, we choose to expose both versions of the primitives.
+Results-2: Clarification on AIE-EPE configuration vs FPGA baseline, average. We apologize for not specifying this
+clearly. We now name both the AIE-EPE configuration and the FPGA-only baseline at every declaration of this result, in both
+§VII and ??. Basically, the reported 1.15× average speedup and 47.1% energy reduction correspond to AIE-EPE(8,2), compared
+against the FPGA-only HEPHAESTUS-U configuration, averaging the different image resolutions. For each configuration and
+image size, we average the end-to-end latency—including host/device transfers—over 100 executions. We have made this
+aggregation explicit in §VII-B. The same section now reports the per-size breakdown, and motivates the 0.92× result at
+512 ×512, where the fixed FPGA–AIE transfer overhead is not yet amortized.
+Results-3: Program-memory usage w.r.t 16KB limit. MLIR-AIE LUT exponential implementation uses 1,568B for Code
+and 4,096B of static data. DAIE avoids completely storing static data, while program size is 1,744B and 3,344B for the unsafe
+and safe versions. This results in a memory footprint improvement of 3.24x and 1.69x, now reported in §V-C.
+
+===== PAGE 2 =====
+DAIE: A Vectorized Math Library for XDNA
+HPCA 2027 Submission #1074
+Confidential Draft
+Do NOT Distribute!!
+Abstract—Elementary functions such as logarithms, exponen-
+tials, and reciprocals are ubiquitous in machine learning, signal
+processing, and scientific computing. However, many vector
+processors and domain-specific accelerators lack native vector
+support for these operations. Existing vector math libraries
+address this on CPUs, but rely on SIMD features – floating-
+point division, reciprocal estimates, or fast table lookup –
+that specialized accelerators lack or implement inefficiently. We
+present DAIE, a portable vector math library designed for
+accelerators with constrained datapaths. DAIE implements log-
+arithmic, exponential, and reciprocal functions using only vector
+integer operations, floating-point multiplication and addition,
+bitwise operations, and lane-wise selection. Unlike libraries built
+for complex CPU vector extensions, DAIE uses a minimal set
+of intrinsics and avoids piecewise approximations, lookup tables,
+scalar fallbacks, and floating-point division. These constraints
+make DAIE a natural fit for accelerators such as AMD XDNA,
+also called AI Engines (AIEs). To support both generations of
+AIEs, we provide FP32 and BF16 implementations of each
+primitive. In FP32, DAIE bounds reciprocal and exponential
+error at 1 ULP and logarithmic functions at 3–5 ULPs. In BF16,
+it bounds reciprocal at 3 ULPs, exponentials at 1–2 ULPs, and
+logarithms at 3–4 ULPs. We evaluate DAIE against existing
+libraries on an AMD Versal VCK5000 and a Ryzen 9 7940HS
+SoC, covering both AIE generations. On AIE, where elementary
+functions fall back on the scalar core, DAIE takes 6.6–127×
+fewer cycles: the scalar cost is lowest on powers of two and
+rises elsewhere, while DAIE’s is constant. On real workloads,
+our DAIE-based SoftMax achieves a 1.49×speedup over the
+LUT-based reference. Finally, we integrate DAIE into a state-
+of-the-art FPGA accelerator for image mutual information. The
+resulting heterogeneous FPGA–AIE design offloads the floating-
+point-intensive entropy computation to the AIE array. Against
+the FPGA-only design, AIE offloading raises the clock frequency
+by 45.0% and cuts power from 36 to 22 W, yielding a 1.15×
+speedup and 46.8% lower energy. At equal tile count, DAIE’s
+primitives reduce latency by up to 37% over a scalar logarithm.
+I. INTRODUCTION
+Modern CPUs and accelerators increasingly rely on vector
+functional units to improve the throughput and energy effi-
+ciency of data-parallel workloads [1]–[12]. However, their vec-
+tor datapaths generally provide arithmetic primitives such as
+addition, multiplication, and Fused Multiply-Add (FMA), but
+no native support for elementary functions such as logarithms
+and exponentials. Given the relevance of these operators and
+the lack of native hardware support, prior work has explored
+different approximation techniques.
+Portable libraries such as SLEEF [13] and Highway [14]
+offer polynomial approximations of elementary functions, re-
+lying on 64-bit floating-point precision and vectorized opera-
+tions such as division. These libraries are effective on CPUs,
+where both requirements are met, offering high-performance
+vectorized solutions for most elementary functions, including
+reciprocals, logarithms, or exponentials.
+Despite being effective on CPUs, only a few Domain-
+Specific Architectures (DSAs) include specialized hardware
+units that natively support transcendental functions such as
+logarithms and exponentials [15], [16]. The majority of mod-
+ern accelerators – including NPUs, TPUs, and other ML
+accelerators – do not provide efficient hardware support for
+expensive 64-bit floating-point arithmetic, vectorized division,
+or vectorized implementations of transcendental functions such
+as log and exp [17]–[24]. Therefore, these accelerators are
+ill-suited backends for portable vector math libraries, which
+remain largely limited to CPU vector extensions.
+To address this limitation, open-source compiler frameworks
+targeting AI accelerators, such as MLIR-AIE and IRON [17],
+[25], rely on Look Up Table (LUT)-based [26] implementa-
+tions that emulate vectorized elementary-function evaluation
+with local-memory lookups. While functional, this approach
+does not scale: accurately approximating compute-intensive
+functions such as logarithms requires large lookup tables,
+consuming a significant fraction of the available local memory.
+This is problematic on accelerators with tightly constrained
+local on-chip memory, such as AIEs1, whose tiles provide
+only 32 KB (AIE) or 64 KB (AIE-ML) of local data memory,
+depending on the generation. Alternatively, such processors
+offload these functions to the scalar core, worsening perfor-
+mance (as §V and §VI will demonstrate). For these reasons, a
+gap remains between efficient vectorized elementary-function
+implementations available on CPUs and memory-intensive
+LUT-based workarounds required by modern domain-specific
+accelerators.
+To bridge this gap, we propose DAIE, a portable vector
+math library implementing logarithmic, exponential, and recip-
+rocal functions entirely through vectorizable operations such
+as vector integer and bitwise operations, floating-point mul-
+tiplication and addition, and lane-wise selection. DAIE sup-
+ports both FP32 and BF16 formats while avoiding dedicated
+division hardware and memory-intensive LUT-based imple-
+mentations. Despite these constraints, it achieves competitive
+accuracy in terms of Units in the Last Place (ULP) error
+without relying on 64-bit floating-point arithmetic, making it
+applicable to a wide range of modern AI accelerators.
+To validate DAIE, we first evaluate it on CPU-native vector
+extensions, namely x86 AVX-512 [27] and Arm NEON [28].
+We then demonstrate its applicability to modern AI acceler-
+1AIEs are also known as XDNA Architecture
+1
+
+===== PAGE 3 =====
+ators by targeting AMD NPUs, evaluating both generations
+of their compute cores named AIEs and AIE-ML. Owing
+to their accessible open-source software stack, AIEs provide
+an attractive platform for evaluating portable vectorized math
+libraries. Available both in client-class processors [29] and
+heterogeneous FPGA-based SoCs [30], they have been ex-
+tensively adopted for GEMM, AI inference [31]–[37], and
+a variety of unconventional workloads [38]–[43]. Moreover,
+their limited on-chip memory and native support for both
+FP32 and BF16 make them an ideal platform for evaluating
+DAIE’s ability to deliver accurate elementary functions under
+tight hardware constraints.
+This manuscript makes the following contributions:
+• We identify the minimal architectural requirements
+for accurate polynomial approximation of elementary
+functions like logarithm, exponential and reciprocal
+(§IV-A,§IV-B).
+• We devise vectorized algorithms for logarithm, expo-
+nential, and reciprocal in both FP32 and BF16 precision,
+systematically deriving their polynomial coefficients. The
+proposed algorithms rely only on basic native instruc-
+tions, avoiding complex functional units, branches, and
+the FP64 data type (§IV-C, §IV-D, §IV-E).
+• We present DAIE, the first open-source2 vectorized
+elementary-function library for AIEs, implementing these
+algorithms across two generations of the accelerator.
+• We demonstrate DAIE’s system-level impact: integrated
+into a state-of-the-art accelerator, it offloads a floating-
+point-intensive stage to the AIE, improving target fre-
+quency, performance, and energy efficiency(§VI).
+Quantitatively, DAIE achieves worst-case errors of 1 ULP
+for FP32 reciprocal and exponential functions and 3–5 ULPs
+for FP32 logarithms; in BF16, the corresponding bounds are 3,
+1–2, and 3–4 ULPs. On SoftMax and entropy, DAIE delivers
+up to a 2.2×speedup over scalar execution. On AIE-ML, it ac-
+celerates SoftMax by 1.49×over the LUT-based implementa-
+tion, while using only 6 bytes of coefficients instead of a 1024-
+byte table. Integrated into a Field-Programmable Gate Array
+(FPGA) mutual-information accelerator, DAIE increases PL
+frequency by 45.0%, improves end-to-end performance by
+1.15×, and reduces energy consumption by 47.1%.
+II. BACKGROUND AND NPU CHALLENGES
+A. Floating-Point Formats
+Floating-point representations approximate real numbers
+using a sign–exponent–mantissa encoding. For a normalized
+single-precision value,
+x = (−1)s2E−127(1.m), (1)
+where s ∈{0, 1}is the sign bit, E is an 8-bit unsigned expo-
+nent encoded with a bias of 127, and 1.m is the significand,
+represented in fixed point with an implicit leading 1. The
+normalized form of Equation (1) cannot represent zero, so the
+standard reserves E = 0 as a special case: the implicit leading
+2link hidden for anonymization
+1 is replaced with 0, and the exponent is fixed at 1−127.
+These subnormal numbers allow the representation of zero and
+enable gradual underflow. When E = 255, instead, the value
+represents a signed infinity if the mantissa field is zero, and a
+Not-a-Number (NaN) otherwise. Floating-point formats vary
+in exponent and mantissa width. Standard single precision,
+FP32, uses one sign bit, eight exponent bits, and 23 mantissa
+bits (E8M23). BF16 [44] retains the eight exponent bits but
+reduces the mantissa to seven bits (E8M7), preserving a similar
+dynamic range at lower precision.
+B. ULP Error
+As a consequence of the exponent scaling in Equation (1),
+representable floating-point values are not uniformly spaced.
+The spacing increases with the exponent, and the same abso-
+lute error can therefore have different significance at different
+magnitudes, as illustrated in Figure 1.
+E = 0 E = 1 E = 2 E = 3
+1 ULP 1 ULP 1 ULP 1 ULP
+Fig. 1: Representable floating-point values. Toy example with
+2 mantissa bits.
+To account for this nonuniformity, floating-point approxi-
+mations are evaluated using ULP error, which measures the
+distance between an approximation and its reference result in
+representable floating-point steps. For a finite value x, one
+ULP is defined as
+ulp(x) = nextafter(x, +∞)−x, (2)
+where nextafter(x, +∞) is the next representable value
+greater than x.
+Given an approximationˆ
+x and reference x, we measure
+ULP error as
+eULP(ˆ x, x) = |ord(ˆ x)−ord(x)|, (3)
+where ord maps IEEE-754 bit patterns to monotonically
+ordered integers. Signed zeros are treated as equal, while
+NaNs and infinities are handled separately. Intuitively, an
+error of n ULPs means that the approximation is almost
+n representable steps away from the reference result. This
+metric reflects the local resolution of the target format and
+is therefore particularly appropriate for evaluating elementary-
+function implementations.
+C. NPU Architecture and AI Engines Challenges
+The NPU, or AIE fabric, is a spatial grid of AIE cores. An
+AIE compute core is a 7-way VLIW processor with SIMD
+vector units. Designed originally for signal processing, it is
+optimized for multiply-accumulate throughput but omits more
+complex primitives, such as vectorized division, inversion,
+exponentials, and logarithms. Given the AIE’s remarkable
+energy efficiency and optimized SIMD operations, its second
+generation – AIE-ML – was designed to accelerate ML work-
+loads. It features native BF16 operations and 64 KB of local
+2
+
+===== PAGE 4 =====
+AIE Tile
+CT CT
+CT
+Interconnect
+CT CT CT
+Compute Cores
+Vector
+Core
+Data
+Mem
+CT
+CT CT
+64KB
+Scalar
+Core
+MT MT MT
+IT IT IT
+Memory Stream Cascade
+CT = Compute Tile MT = Memory Tile
+IT = Interface Tile
+Fig. 2: Second AI Engines Generation: High-Level Overview.
+On this generation, local memory is enlarged to 64 KB (rather
+than 32), and AIE are fed through an additional memory – the
+Memory Tile – sized 512 KB.
+memory, double that of the first generation. In addition, to
+mitigate the data-movement bottlenecks of the first generation,
+AIE-ML introduces Memory Tiles (MT): on-chip memories
+that distribute data across the Compute Tiles (CT).
+Figure 2 depicts a possible AIE array organization: the
+grid is built by R ×C tiles, with each of the C columns
+comprising R compute tiles headed by a memory tile and
+an interface tile for data movement; the grid size varies with
+the target technology. This organization promises high data
+parallelism and low-latency execution, at the cost of shifting
+vectorization and architectural constraints onto the program-
+mer. First, the VLIW architecture relies heavily on static
+scheduling, requiring branch-free primitives and manual data-
+hazard management. Secondly, the VLIW compiler suffers
+from code explosion: optimizations such as loop unrolling
+or software pipelining inflate code size beyond each tile’s
+limited 16 KB program memory. As a consequence, a single
+function may need to be split across multiple cores. Third,
+the vector unit must be fully exploited: offloading critical
+steps onto the scalar core would severely degrade performance.
+Such a challenge is particularly critical when elementary
+functions such as logarithms or exponentials are unsupported,
+introducing a significant scalar bottleneck into an otherwise
+vectorized ML pipeline. Moreover, since the AIE also lacks
+vectorized division, existing state-of-the-art approximation al-
+gorithms – which typically rely on it – become infeasible,
+leaving the scalar core as the only option. This is precisely the
+challenge our work addresses: by proposing an architecture-
+aware vectorized library, we rely solely on existing basic
+vectorized primitives to approximate elementary functions
+such as logarithms, exponentials, and reciprocals, removing
+the scalar bottleneck that blocks vectorized pipelines.
+III. RELATED WORK
+This section reviews some notable vectorized math libraries
+for Single Instruction Multiple Data (SIMD) processors.
+Correctly rounded libraries [45], [46] and generators [47]
+buy stronger guarantees with piecewise approximations, tables,
+higher-precision intermediates, or certified fallbacks. Other
+performance-oriented approaches [13], [14], [48] trade cor-
+rect rounding for low-ULP accuracy. [48] established the
+principles of LUT-free, division-free, branch-avoiding SIMD
+elementary functions; that are followed by our DAIE im-
+plementations. Compared to CPU-oriented libraries, our ap-
+proach uses a stricter model (further discussed in §IV-B).
+Notably, we target single-precision in AIE, and bfloat16
+on AIEML, using the same precision also for polynomial
+evaluations, without resorting to double precision or multi-
+word. Lower precision permits lower-degree polynomials but
+demands tighter error control. One notable example is the
+forced root in the logarithm approximation (Equation (7)).
+This broadens portability, as IEEE-compliant double is often
+unsupported on accelerators.
+SLEEF [13] is a portable open-source vector math library
+supporting multiple SIMD architectures, including x86 AVX-
+512 [27] and Arm NEON [28]. It implements a wide range of
+elementary functions, including the three core DAIE functions:
+logarithm, exponential, and reciprocal.
+Exponentials and logarithms rely on polynomial approxima-
+tions. For exponentials, SLEEF performs range reduction by
+writing x = k ln 2 + r with r small, approximating er with a
+polynomial, and reconstructing ex = 2k er . For logarithms, it
+adopts a Mitchell-style decomposition and estimates log2(m)
+with an odd polynomial in (m−1)/(m + 1).
+The reciprocal, instead, is computed from a hardware es-
+timate followed by Newton–Raphson refinement of the form
+yk+1 = yk (2−xyk ) which progressively corrects an estimate
+yk ≈1/x using multiplications and additions.
+Google Highway [14] is a header-only C++ library pro-
+viding portable SIMD operations and vector elementary func-
+tions. Like SLEEF, it supports reciprocals, exponentials, and
+logarithms. Reciprocals use either native vector division or a
+hardware estimate followed by Newton–Raphson refinement.
+Exponentials and logarithms rely on polynomial approxima-
+tions: the exponential uses a degree-5 polynomial for er
+−1,
+while the logarithm uses a Mitchell-style decomposition and
+a polynomial in (m−1)/(m + 1).
+Beyond complete libraries, Ewart et al. [49] vectorise a
+single function, exp, on an out-of-order superscalar x86, but
+report higher ULP error.
+On AMD AI Engines, the AIE-API [50] and the MLIR-
+AIE project [25] provide primitives and example kernels
+for elementary functions. AIE-API exposes the aie::inv
+primitive for the reciprocal. On AIEs, it results in a scalar
+fallback. On AIE-MLs, instead, it uses an initial estimate
+followed by Newton–Raphson steps. Interestingly, the estimate
+does not use dedicated hardware primitives, but an integer
+subtraction as in
+1/x ≈as_bf16(0x7eb5−as_uint16(x)). (4)
+Under Mitchell’s approximation [51], int(x) can be inter-
+preted as 27(127 + log2 x). Similarly, int(1/x) ≈27(127−
+log2 x) = 27(254)−int(x). The constant 0x7eb5 is 27×254
+minus a small correction bias. This method is efficient, but
+non-uniformly accurate over the floating-point range.
+MLIR-AIE also provides a BF16 implementation of ex
+based on piecewise-linear approximation. It uses the AIE-ML
+3
+
+===== PAGE 5 =====
+TABLE I: Implementation of DAIE functions.
+Name Formula Implementation
+Base-2 Log log2(x) §IV-C
+Natural Log ln(x) log2(x)/log2(e)
+Base-10 Log log10(x) log2(x)/log2(10)
+Base-y Log logy (x) log2(x)/log2(y)
+Base-2 Exp 2x §IV-D
+Natural Exp ex 2x log2 (e)*
+Base-10 Exp 10x 2x log2 (10)*
+Power xy 2y log2 (x)
+Reciprocal 1/x §IV-E
+Division x/y x· (1/y)
+* With Cody-Waite hi-low split for increased accuracy.
+parallel-LUT hardware to retrieve the slope and offset of the
+interval containing the input and evaluates the corresponding
+linear segment. This approach is accurate, but the LUT stage
+supports only four parallel accesses, compared with the 32
+elements of a full BF16 vector, and requires a comparatively
+large table in memory. To the best of our knowledge, neither
+the AIE-API nor MLIR-AIE documents a vectorized logarithm
+implementation for AIEs or AIE-ML.
+IV. VECTORIZED ALGORITHMS
+This section presents the algorithms underlying DAIE
+SIMD elementary function implementation. Each algorithm
+is designed to solely use vector instructions available on
+AIE, avoiding scalar fallbacks that would serialize otherwise
+parallel workloads. §IV-A describes the basic building blocks
+of DAIE and the required intrinsics to support them.
+DAIE exposes ten mathematical functions that are based
+on three key primitives: reciprocal, base-2 logarithm, and
+base-2 exponentiation. Sections IV-C to IV-E describe the
+implementation of the core primitives, while Table I illustrates
+how the other elementary functions are obtained: division is
+expressed through reciprocal multiplication; logarithms and
+exponentials for other bases are obtained through scaling, and
+powers are composed from logarithm and exponentiation.
+A. Building Blocks and Exception Handling
+DAIE is motivated by the absence of accurate, fully vec-
+torized elementary-function support on architectures like the
+AIEs. As discussed in §III, first-generation AIEs require scalar
+fallbacks for elementary functions, whereas AIE-ML uses par-
+allel LUTs that retrieve four value pairs per invocation. DAIE,
+instead, leverages polynomial approximations that make use of
+the full width of AIE’s vector pipeline. Existing CPU vector-
+math libraries cannot be directly mapped to this architecture
+because they commonly rely on operations that are unavailable
+or inefficient on the AIE vector datapath, including double-
+precision arithmetic, floating-point division, and reciprocal-
+estimate instructions.
+Each DAIE primitive is built from three stages that together
+account for the full range reduction and reconstruction: (i) the
+input is first reduced to a bounded approximation interval,
+(ii) a polynomial is then evaluated over that interval, and (iii)
+the result is finally reconstructed over the complete floating-
+point range. The polynomial is evaluated using Horner’s
+method [52], which maps directly to the AIE multiply-and-
+accumulate (mac) instruction. For example, a degree-2 poly-
+nomial is evaluated as
+P (x) = c0 + c1x + c2x2
+= c0 + x(c1 + xc2), (5)
+requiring d FMA operations for a degree-d polynomial. The
+range reductions and extensions that surround this polynomial
+evaluation also rely entirely on AIE vector intrinsics, though
+the specific strategy differs by kernel family.
+The exponential kernels reduce their input by decomposing
+x into a nearest integer n and a bounded residual r:
+n = int(x), r= x−float(n), r ∈[−0.5, 0.5], (6)
+where int denotes round-to-nearest integer conversion, and
+float denotes the int-to-float conversion; both operations are
+natively available in AIE’s vector datapath.
+The logarithm and reciprocal kernels, by contrast, exploit
+the binary floating-point representation directly (see Equa-
+tion (1)): they reinterpret the bits of floating-point vectors as
+unsigned integers (b = as uint(x)), then use vector integer
+operations to extract and manipulate the sign, exponent, and
+mantissa bits directly. The sign is extracted by isolating the
+first bit with a shift-right-logical srl operation, so that for an
+FP32 value sign= srl(b, 31). The exponent E is obtained
+similarly, by masking the sign bit and performing a right
+bit-shift, after which the bias of 127 is removed through an
+integer subtraction to recover the unbiased exponent value.
+The significand is reconstructed by retaining the mantissa field
+while replacing the exponent field with zero: this requires
+zeroing out the exponent and sign bits with a vectorized AND
+operation, and then reconstructing the biased exponent with a
+vectorized OR.
+The final component of DAIE’s elementary function is
+exception handling, for which a central design choice is sep-
+arating the arithmetic approximation kernel from value-level
+special-case handling. Each primitive exposes an unsafe in-
+terface, which invokes only the vector arithmetic kernel under
+a documented input-domain contract, and a safe interface,
+which wraps the same kernel with vectorized classification,
+range normalization, and output correction via predicated lane
+selection. By doing so, it handles zeros, infinities, NaNs,
+invalid inputs, overflow, underflow, and subnormals without
+branches or scalar fallbacks, thus fulfilling architectural
+requirements of statically scheduled accelerators like AIE.
+Out-of-range inputs or outputs are handled through exact
+power-of-two scaling (e.g., normalizing subnormal logarithm
+inputs and additively correcting the exponent afterward),
+which introduces no error beyond the core polynomial kernel,
+since multiplication by a representable power of two changes
+only the exponent. Notably, on AIE we must account for an
+additional architectural limitation: first-generation AIEs flush
+subnormal results to zero, so the safe wrapper cannot provide
+gradual underflow on that platform. We remark, however, that
+such limitation is platform-dependent and does not depend on
+4
+
+===== PAGE 6 =====
+the proposed algorithms, which correctly suit the second AIE
+generation, as well as vectorized CPU extensions.
+B. Minimal Vector-ISA Requirements
+Taken together, these design choices outline a restricted
+vector-ISA contract to support DAIE:
+Architectural Requirements – DAIE needs vector FMA,
+basic vectorized integer and bitwise operations, bit reinter-
+pretation between floating-point and integer representations,
+and floating-point–integer conversion. Additionally, DAIE
+safe version requires vector comparisons and predicated lane
+selection for branchless exception handling.
+Notably, DAIE avoids floating-point division, double-
+precision intermediates, lookup tables, and scalar fallbacks.
+Its operation set is intentionally kept minimal to maximize
+portability across architectures, including different generations
+of AIEs and most CPU SIMD instruction sets.
+ML-oriented accelerators expose lower-precision data types
+such as BF16 to improve system efficiency [29], [44], [53]–
+[56]. In particular, AIE-ML provides only BF16 FMAs with
+FP32 accumulation. To support both AIE generations, we
+adapt our algorithms to BF16. First, we reduce the polynomial
+degree by selecting the degree-2 polynomial that minimizes
+the arg min max ULP error (see §IV-F), as BF16 requires
+lower accuracy than FP32. Second, we modify Horner eval-
+uation by rounding each FMA result to the nearest BF16
+value and updating all bit masks to operate on 16-bit values.
+The implementation relies on BF16 only, maximizing SIMD
+parallelism. Compared to the FP32 version, the instruction set
+is unchanged except for the needed vectorized FP32-to-BF16.
+C. Vectorized Logarithm
+Algorithm 1 Vectorized log2 approximation
+Require:⃗
+x: vector of positive float inputs
+Ensure:⃗
+y ≈log2(⃗
+x)
+1: subnormal mask ←is subnormal(⃗
+x)
+2:⃗
+x ←where(subnormal mask, 223⃗
+⃗
+x,
+x)
+3: m ←get mant adj(⃗
+x) {Adjusted m ∈[0.75, 1.50)}
+4: exp ←get exp(⃗
+x)
+5: exp ←adjust exp(exp) {if m < 1, exp ←exp + 1}
+6: mc ←m−1.125 {Zero-centered m ∈[−0.375, 0.375]}
+7: poly ←HORNER(mc, c0, . . . , cd) {poly ≈log2 (m)
+(m−1) }
+8: y ←poly·(m−1) {y ≈log2(m)}
+9:⃗
+y ←exp + y {y ≈log2(x)}
+10:⃗
+y ←where(subnormal mask,
+⃗
+y−23,
+11: return⃗
+y
+⃗
+y)
+Following a Mitchell-style approach [51], [57]–[59], we use
+the floating-point representation to compute logarithms as
+log2(x) = log2(2E−127
+·m) = E−127 + log2(m). (7)
+Polynomial approximation of log2(m) suffers from large
+ULP errors near the root at m = 1. SLEEF and Highway mit-
+igate this with an alternative exponent-mantissa decomposition
+where m′∈[0.75, 1.5), placing the critical region in the mid-
+dle of the approximation interval rather than at its boundary,
+and then evaluating a polynomial in (m−1)/(m + 1). This
+last step violates our principle of avoiding division. Thus, we
+approximate the helper function P oly(m′) ≈log2 (m
+′ )
+(m′
+−1) , instead
+of directly targeting the logarithm, so that
+log2(m′) ≈P oly(m′)(m′
+−1). (8)
+The (m−1) factor makes log2(1) = 0 exact, while the zero-
+centered polynomial argument improves conditioning: together
+they bound the numerical error.
+D. Vectorized Exponential
+Algorithm 2 Vectorized exp2 approximation
+1: subnormal out ←(−150 < ⃗
+x) ∧(⃗
+x <−126)
+2: high boundary ←(127.5 ≤⃗
+x) ∧(⃗
+x < 128)
+3:⃗
+x′←where(subnormal out,
+⃗
+x + 24,
+⃗
+x)
+4:⃗
+x′←where(high boundary,
+⃗
+x′
+−1,
+⃗
+x′)
+5: n ←roundToNearest(⃗
+x′)
+6: r ←⃗
+x′
+−float(n) {r ∈[−0.5, 0.5]}
+7: poly ←HORNER(r, c0, . . . , cd)
+8:⃗
+y ←2npoly
+9:⃗
+y ←⃗
+y·where(subnormal out, 2−24
+, 1)
+10:⃗
+y ←⃗
+y·where(high boundary, 2, 1)
+The exponential kernel reuses the integer/residual decompo-
+sition of Equation (6), reconstructing the result as exp2(x) =
+2x = 2n
+·2r , consistent with prior vector-math libraries [13],
+[14]. 2n is constructed by adding 127 to n and left-shifting
+the result into the exponent field. The residual term 2r is
+approximated with a degree-6 polynomial for FP32 and a
+degree-2 polynomial for BF16.
+E. Vectorized Reciprocal
+Algorithm 3 Vectorized reciprocal approximation
+Require:⃗
+x: vector of finite, nonzero FP32 inputs
+Ensure:⃗
+y ≈1/⃗
+x
+1: subnormal in ←is_subnormal(⃗
+x)
+2: small reciprocal ←|⃗
+x|≥2126
+3: scale ←where(small reciprocal, 2−24
+, 1)
+4: scale ←where(subnormal in, 223
+, scale)
+5:⃗
+x′←⃗
+x·scale
+6: sign ←get_sign(⃗
+x′)
+7: e ←get_exp(⃗
+x′) {Unbiased exponent}
+8: m ←get_mant(⃗
+x′) {m ∈[1, 2)}
+9: z ←m−1.5 {z ∈[−0.5, 0.5)}
+10: r scale ←(−1)sign2−e {Made with exp. and sign bits}
+11: poly ←HORNER(z, c0, . . . , cd) {poly ≈1/m}
+12:⃗
+y ←poly·r scale
+13:⃗
+y ←⃗
+y·scale
+14: return⃗
+y
+5
+
+===== PAGE 7 =====
+Logarithm (log2 (x))
+Maximum ULP Error
+105
+104
+103
+102
+101
+100
+1 ULP BF16
+1 ULP BF16
+1 ULP FP32
+Standard L2 Relative Error ULP Norm MinMax ULP
+Exponential (2x)
+105
+Maximum ULP Error
+104
+103
+102
+101
+100
+Reciprocal (1/x)
+Maximum ULP Error
+1 ULP FP32
+105
+104
+103
+102
+101
+100
+1 ULP BF16
+1 ULP FP32
+2 3 4 5 6 7 8 9 10
+Polynomial Degree
+2 3 4 5 6 7 8 9 10
+Polynomial Degree
+2 3 4 5 6 7 8 9 10
+Polynomial Degree
+Fig. 3: Worst-case ULP error versus polynomial degree for the logarithm, exponential, and reciprocal, under four fitting
+objectives. Each panel compares the maximum observed ULP error over the evaluation domain. Dashed lines mark one target-
+format ULP: 1 FP32 ULP and 1 BF16 ULP (216 FP32 ULPs).
+Using the sign, exponent, and mantissa extracted as in
+§IV-A, the reciprocal follows directly from the decomposition
+x = (−1)s2E m:
+TABLE II: Compute platforms used in the evaluation.
+Processor SIMD Cores Freq. RAM, Core Local Mem
+1
+x = (−1)s2−E 1
+. (9)
+m
+The sign bit is preserved unchanged, while the exponent of
+the reciprocal is obtained by negating E, adding back the 127
+bias, and shifting the resulting field to the exponent position.
+The mantissa term is approximated with a polynomial in
+mc = m−1.5, so that 1/m ≈Poly(mc), with the 1.5 offset
+chosen to zero-center the polynomial input over [−0.5, 0.5)
+for numerical stability, following the same centering strategy
+used in §IV-C.
+F. Polynomial Coefficients Derivation
+For each of three key primitives, we perform a search of
+best polynomial approximation with the smallest worst-case
+ULP error which we define as an optimization problem:
+arg min; max
+x∈I
+ˆ
+|f (x)−
+f (x)|
+ulp(f (x)). (10)
+where f is the exact function,ˆ
+f is a candidate implementation,
+I is the input interval, and ulp(f (x)) is the spacing between
+representable floating-point values near f (x). When multiple
+candidates have the same worst-case error, we select the one
+with the smallest average ULP error. For each target function,
+we fit polynomials of degrees 2 through 10 using four objec-
+tives: squared absolute error, squared relative error, squared
+ULP-normalized error, and maximum ULP-normalized error.
+The first three objectives minimize the sum of squared residu-
+als under different normalizations, whereas the fourth directly
+minimizes the maximum ULP-scaled residual over the fitting
+grid. We chose the final candidate to balance the number
+of FMA operations required for Horner evaluation and the
+achieved error. Figure 3 shows the worst-case ULP error as a
+function of polynomial degree for the FP32 implementations.
+To explore these results, we create a Python framework that
+uses NumPy to generate fitting and validation inputs and to
+AMD Ryzen 9 7940HS AVX-512 8 0.4–5.3 GHz 32 GB, 16 MiB L3
+AIE-ML 20 1 GHz 64 KB/tile
+AMD VCK5000 AIE 400 1.25 GHz 16 GB, 32 KB/tile
+Intel Xeon Max 9462 AVX-512 64 0.8–3.5 GHz 2 TB, 150 MiB L3
+Apple M5 NEON 10 2.8–4.6 GHz 16 GB, 16+6 MiB L2
+Arm Neoverse N1 NEON 80 1.0–2.8 GHz 539 GB, 80 MiB L2
+evaluate polynomial candidates. SciPy solves the correspond-
+ing optimization problems, while high-precision arithmetic is
+used to compute the reference outputs. Such a framework –
+available in DAIE – paves the way to future research on
+different approximation trade-offs.
+V. EXPERIMENTAL EVALUATION OF THE PRIMITIVES
+This section discusses the experimental setup for DAIE
+primitive evaluation across CPUs and AIEs against state-of-
+the-art approaches (§V-A). Then, we evaluate the accuracy
+and performance of the proposed primitive either standalone
+(§V-B and §V-C), or integrated to compose more advanced
+kernels(§V-D).
+A. Experimental Setup & Methodology
+To compare with state-of-the-art CPU libraries (SLEEF [13]
+and Highway [14]), we implement DAIE on the platforms
+summarized in Table II: two x86-64 processors with AVX-
+512 vector extensions, the Intel Xeon Max 9462 and the
+Ryzen 9 7940HS, and two Arm processors with NEON
+vector extensions, the Apple Silicon M5 and the Neoverse
+N1. For the two AIE generations, we use an AMD Versal
+VCK5000 FPGA-AIE heterogeneous accelerator, featuring the
+first-generation AIEs, and a Ryzen 9 7940HS SoC featuring
+the machine learning AIE-MLs as a co-processor.
+DAIE implementation considerations for AIEs. Being a
+statically scheduled architecture, AIEs compilers play a pivotal
+role. We rely on pre-existing library functions to implement
+the presented primitives, without imposing any compilation
+or scheduling constraint. Therefore, DAIE primitives can be
+6
+
+===== PAGE 8 =====
+TABLE III: Logarithm analysis. Accuracy shown as average
+(max) ULP; latency is the reciprocal of throughput (ns/vec).
+Neoverse N1 is used for ARM, and Intel Xeon Max is used
+for AVX512.
+Library Impl. AVX-512 NEON AIE
+Accuracy ns/vec Accuracy ns/vec Accuracy
+SLEEF
+log2f_u35 0.2417 (3) 30.24 0.2417 (3) 6.90 N/A
+log2f_u10 0.0003 (1) 34.64 0.0003 (1) 9.28 N/A
+logf_u35 0.2403 (3) 30.12 0.2403 (3) 7.09 N/A
+logf_u10 0.0005 (1) 33.02 0.0004 (1) 9.00 N/A
+log10f_u10 0.0140 (2) 34.76 0.0003 (1) 9.28 N/A
+Highway
+Log2 0.3067 (2) 33.05 0.3067 (2) 7.05 N/A
+FastLog2 0.1456 (188) 33.72 0.1456 (188) 7.13 N/A
+Log 0.0063 (1) 32.47 0.0062 (1) 6.94 N/A
+FastLog 0.1551 (188) 33.84 0.1552 (188) 7.21 N/A
+Log10 0.3387 (2) 32.92 0.3424 (2) 7.19 N/A
+FastLog10 0.6496 (187) 33.17 0.6536 (186) 7.25 N/A
+DAIE
+daie_log2 0.0054 (3) 32.69 0.0079 (4) 8.40 0.0080 (4)
+daie_log 0.2526 (3) 33.08 0.2529 (3) 8.57 0.2530 (3)
+daie_log10 0.5685 (4) 33.74 0.5740 (4) 8.62 0.5690 (5)
+inlined or combined with scheduling pragmas for arbitrary
+compistion or compiler scheduling optimizations.
+ULP methodology. We compute ULP error as the distance
+between the ordered IEEE-754 representations of the DAIE
+result and a scalar reference result. For FP32, we exhaustively
+sweep the evaluated input domain across all the possible
+values and compare against the system C scalar libm library
+(accessed through <math.h>); signed zeros are treated as
+equal, while NaNs and infinities are handled separately.
+DAIE safe and unsafe. DAIE provides two variants of
+the same primitive with a key distinction: safe, valid over the
+entire input space, and unsafe, which assumes inputs inside
+a documented range that guarantees inputs and outputs to be
+normal FP values. An increased error of unsafe is the result
+of an evaluation out of the boundary of their supported range,
+rather than a reflection of lower accuracy across the whole
+input space. Similarly, a latency increase of safe comes
+from the need to handle the exceptions such as infinities,
+NaNs, and subnormals. This overhead is significant, yet it is
+unnecessary in many workloads where inputs are bounded by
+construction. For instance, the entropy kernel by construction
+requires computing logarithms in [0, 1]. For this reason, we
+choose to expose both versions of the primitives.
+B. FP32 Vector Primitives Accuracy and Performance
+We compare the standalone primitives accuracy in terms of
+ULP. Although DAIE does not guarantee correct rounding, its
+observed error bounds relative to scalar libm are comparable
+to those of established vector libraries [13], [14]. In particular,
+we perform the ULP analysis sweeping all the possible FP32
+values, and quantifying the error with respect to the scalar
+libm reference.
+Insight – In FP32, DAIE bounds the worst-case ULP
+error at 1 for the reciprocal and the exponential across
+all platforms, and at 3–5 for the logarithm, where errors
+concentrate around the root log2(1) = 0.
+As a performance metric, instead, we use the latency-per-
+vector, keeping the vector size consistent on each architecture.
+101
+Average ULP error
+100
+10 1
+10 2
+10 3
+DAIE (our)
+SLEEF u35
+SLEEF u10
+Highway
+Highway fast
+10 4
++2 25 +2 20 +2 15 +2 10 +2 5 +20 +25 +210 +215 +220 +225
+Input
+Fig. 4: log2 primitive average ULP error over positive FP32
+inputs. Each point averages the error across the 223 mantissa
+values sharing an exponent.
+TABLE IV: Exponential analysis. Error shown as average
+(max) ULP. Latency is the reciprocal of throughput (ns/vec).
+Neoverse N1 is used for ARM, and Intel Xeon Max is used
+for AVX512.
+Library Impl. AVX-512 NEON AIE
+Accuracy ns/vec Accuracy ns/vec Accuracy
+SLEEF
+exp2f_u35 0.0050 (1) 31.75 0.0054 (1) 6.36 N/A
+exp2f_u10 0.0050 (1) 31.89 0.0054 (1) 6.30 N/A
+expf_u10 0.0077 (1) 37.02 0.0080 (1) 6.81 N/A
+exp10f_u35 0.0052 (1) 32.19 0.0055 (1) 6.65 N/A
+exp10f_u10 0.0027 (1) 44.97 0.0032 (1) 7.40 N/A
+Highway
+Exp2 0.0078 (1) 43.11 0.0081 (1) 6.73 N/A
+FastExp2 2.9653 (45) 38.68 2.9653 (45) 6.64 N/A
+Exp 0.0077 (1) 42.78 0.0080 (1) 6.97 N/A
+FastExp 2.9469 (48) 38.40 2.9470 (48) 6.74 N/A
+DAIE
+daie_exp2 0.0049 (1) 32.46 0.0052 (1) 8.06 0.0083 (1)
+daie_exp 0.0056 (1) 32.47 0.0060 (1) 7.30 0.0088 (1)
+daie_exp10 0.0054 (1) 32.81 0.0057 (1) 7.34 0.0087 (1)
+Firstly, we analyze the logarithm. Table III compares the
+accuracy of the different logarithm vector implementations,
+while Figure 4 shows how the error evolves across the input
+space. As expected, error grows as the output approaches 0,
+where floating-point sensitivity increases. Our method con-
+sistently achieves lower average error than both Highway
+implementations and the SLEEF u35 version, trailing only
+SLEEF u10, which relies on FP32 high-low pairs for its
+accuracy gains, at the cost of doubling storage to 64 bits
+per element and thus halving parallelism. In latency, DAIE is
+competitive with existing CPU libraries, staying within 0.9×–
+1.1×of SLEEF and Highway on AVX-512 and NEON, and
+outperforming SLEEF’s higher-accuracy u10 variants.
+Similarly, Table IV analyzes the exponential, measuring a
+ULP bound of 1 across all platforms, consistent with the state-
+of-the-art. In latency, DAIE gains a geomean 1.15×on AVX-
+512 – up to 1.37×– while trailing by 1.14×on NEON.
+Finally, we consider the reciprocal (Table V). The AIE-API
+offers aie::inv, but it falls back to scalar execution on first-
+generation AIEs. On AIE-MLs, it does not produce correct
+7
+
+===== PAGE 9 =====
+results over the full input range (see §III). Our polynomial-
+based daie_inv closes this gap, holding a 1-ULP worst case
+on AVX-512, NEON, and first-generation AIE with a single
+portable algorithm. Highway’s Newton–Raphson reciprocal is
+competitive on AVX-512 (1 ULP), but degrades to 129 ULP
+on NEON, where corner cases are unsupported. SLEEF is
+excluded given the usage of native CPU units. In latency,
+DAIE trails the CPU implementations by 1.08×on AVX-
+512 and 1.57×on NEON. This is the price of portability, as
+the same algorithm also runs on both AIE generations.
+Beyond its standalone performance, the reciprocal enables
+vectorized division (x/y = x·1/y), the operation underpinning
+SoftMax normalization (Equation (14)). In the absence of such
+a vectorized division primitive, SoftMax – one of the two
+applications we evaluated in §V-D – cannot be implemented as
+a fully vectorized kernel, forcing scalar fallbacks that serialize
+the normalization stage.
+Insight – The accuracy of DAIE algorithms is portable
+across platforms, as shown by Tables III to V, achieving
+similar bounds on x86 and ARM CPUs and AIE.
+The only caveat to our portability claim regards the first-
+generation AIE, whose FMA units flush subnormals to zero,
+preventing correct subnormal handling.
+TABLE V: Reciprocal analysis. Accuracy shown as average
+(max) ULP. Latency is the reciprocal of throughput (ns/vec).
+Neoverse N1 is used for ARM, and Intel Xeon Max is used
+for AVX512.
+Library Impl. AVX-512 NEON AIE
+Accuracy ns/vec Accuracy ns/vec Accuracy
+Native ISA div(1,x) 0.0000 (0) 27.58 0.0000 (0) 5.33 N/A
+Highway Div(1,x) 0.0000 (0) 30.18 0.0000 (0) 6.03 N/A
+Approx.+NR 0.2158 (1) 30.28 15.9215 (129) 6.19 N/A
+AIE-API aie::inv N/A N/A N/A N/A 0.1165 (1)
+DAIE daie_inv 0.3069 (1) 31.74 0.3069 (1) 9.15 0.3177 (1)
+TABLE VI: Sampled execution cycles (CC) and cycles per
+element (CC/el) on first-generation AIE over 256 FP32 inputs
+per primitive. DAIE processes eight elements per call; scalar
+processes one. Ranges denote observed minima–maxima; sin-
+gle values indicate constant sampled latency.
+Implementation Metric log log2 log10 1/x exp exp2 exp10
+DAIE safe CC 366 356 366 334 233 200–295 252
+CC/el 45.75 44.5 45.75 41.75 29.12 25–36.87 31.5
+DAIE unsafe CC 247 237 247 229 126 100 129
+CC/el 30.87 29.62 30.87 28.62 15.75 12.5 16.12
+Scalar CC/el 303–3,505 311–3,512 678–4,127 281–329 296–3,170 304–3,178 304–3,165
+Concerning performance, Table VI quantifies the gain of
+DAIE over the scalar implementation of the same primitives.
+As DAIE evaluates eight elements per call against the scalar
+one, the comparison holds per element: safe ranges from
+6.6×when the scalar routine takes its fastest path to 127×on
+its slowest, and unsafe from 9.8×to 254×.
+C. BF16 - AIE-ML Study
+To analyze the BF16 version – unsupported by the first gen-
+eration of AIE – we consider the AIE-ML. Such architecture
+supports BF16 vectors with FMA intrinsic that accumulates in
+FP32. On AIE-ML, the standard API for elementary functions
+uses vectorized LUTs, rather than scalar fallback.
+Table VII shows the mean and max ULP error of our
+primitives against the existing API, alongside their latency and
+cycle count. First, we notice that there is no existing way of
+computing logarithms on this target, making DAIE the only
+viable option. Our logarithms stay within 3–4 ULPs in BF16.
+For the exponential, we compare against the LUT-based
+implementation in the vendor’s open-source stack [25], whose
+error is bounded at 3 ULPs for the natural exponential. For
+the ULP analysis, we sweep across all the possible BF16
+values and quantify the error with respect to the scalar libm
+reference. DAIE instead provides vectorized exponentials for
+three bases, bounded at 1 ULP for the native base-2 exponen-
+tial and 2 ULPs for base e and base 10. Figure 5 illustrates
+the performance scalability against the input data length of
+the three vectorised solutions. All three solutions primitive
+TABLE VII: AIE-ML BF16 primitives versus DAIE, over
+normal inputs and outputs. Mean ULP error (maximum in
+parentheses) and latency per dependent 32-lane vector. CCs
+reports the sampled execution cycles needed to process one
+32-element vector, and CC/el the resulting cycles per element.
+Implementation Accuracy Latency (µs) CCs CC/el
+aie::inv 1.2429 (248) 0.1444 61 1.906
+daie_inv_unsafe 1.2461 (128) 0.1357 51 1.594
+daie_inv 0.5691 (3) 0.1582 74 2.313
+daie_log2_unsafe 0.5342 (3) 0.1542 66 2.063
+daie_log2 0.5342 (3) 0.2067 92 2.875
+daie_log_unsafe 1.0285 (4) 0.1621 74 2.313
+daie_log 1.0285 (4) 0.2164 108 3.375
+daie_log10_unsafe 1.0211 (3) 0.1619 74 2.313
+daie_log10 1.0211 (3) 0.2165 108 3.375
+getExpBf16 0.9509 (3) 0.2233 65 2.031
+daie_exp2_unsafe 0.1101 (75) 0.1484 62 1.938
+daie_exp2 0.1079 (1) 0.2253 98 3.063
+daie_exp_unsafe 0.1215 (51) 0.2009 83 2.594
+daie_exp 0.1200 (2) 0.3739 121 3.781
+daie_exp10_unsafe 0.6295 (93) 0.1455 75 2.344
+daie_exp10 0.1147 (2) 0.3643 121 3.781
+Safe DAIE
+Adjusted median hardware cycles
+213
+212
+211
+210
+29
+28
+27
+26
+8
+7
+Adjusted cycles / element
+6
+5
+4
+3
+MLIR-AIE LUT
+Unsafe DAIE
+16 32 64 128 256 512 1024 2048
+BF16 elements per block
+16 32 64 128 256 512 1024 2048
+BF16 elements per block
+Fig. 5: exp scalability of throughput and average per-element
+latency as the vector length of the input data varies for DAIE
+safe, unsafe, and MLIR-AIE over bfloat16 input vectors
+of size 16-2048..
+8
+
+===== PAGE 10 =====
+scalar libm SLEEF u35 SLEEF u10 Highway Highway fast DAIE CPU safe DAIE CPU unsafe AIE-MLIR LUT DAIE AIE-ML DAIE AIE-ML safe
+Softmax: speed-up over scalar libm
+Entropy: speed-up over scalar libm
+speed-up over scalar libm
+2.5
+2.0
+1.5
+1.0
+0.5
+0.0
+2.1
+2.1
+2.0
+2.0
+2.2
+2.1
+2.1
+2.4
+1.7
+1.7
+1.6
+1.7
+1.8
+1.8
+1.7
+1.6
+1.7
+1.8
+1.6
+1.7
+1.8
+1.7
+1.9
+1.7
+1.8
+1.8
+1.8
+1.9
+1.7
+1.5
+1.4
+1.5
+1.5
+1.2
+1.4
+1.3
+1.3
+1.2
+1.4
+1.3
+1.4
+1.3
+1.1
+1.5
+1.2
+1.3
+1.5
+1.6
+1.0
+1.0
+1.0
+1.0
+1.0
+1.0
+1.0
+1.0
+1.4
+1.1
+1.1
+1.2
+1.2
+Xeon CPU Max 9462
+AVX-512
+Ryzen 9 7940HS
+AVX-512, AIE-ML
+Apple M5
+NEON
+Neoverse-N1
+NEON
+Xeon CPU Max 9462
+AVX-512
+Ryzen 9 7940HS
+AVX-512, AIE-ML
+Apple M5
+NEON
+Neoverse-N1
+NEON
+Fig. 6: The speedup achieved by DAIE and other vectorized math libraries with respect to a scalar CPU implementation.
+maintain a constant throughput in terms of cycles/elements
+once the vector size of the SIMD units is reached (16 for LUT,
+32 for DAIE). Notably, adding the exception handling slows
+down performance; however, the existing LUT-based version
+does not perform exception handling either. Concerning the
+program size, MLIR-AIE LUT uses 4,096B of static data
+and 1,568B for code. Conversely, DAIE avoids storing any
+static data with a program size of 1,744B and 3,344B for
+the unsafe and safe versions. This results in a memory
+footprint improvement of 3.24x (unsafe) and 1.69x (safe).
+Finally, regarding the reciprocal, we provide the only im-
+plementation that correctly handles the whole BF16 floating-
+point domain, achieving a ULP error bound of 3. However,
+we acknowledge that the existing implementation has a ULP
+error bound of 1 for inputs in the range [2−126
+, 2125], where
+it is more accurate than DAIE.
+In terms of latency, DAIE’s unsafe variants outperform
+the existing AIE-ML implementations by 1.06×on the re-
+ciprocal and 1.11×on the exponential. The safe variants,
+instead, trade this gain for full exception handling, running
+1.10× and 1.67× slower respectively, while reducing the
+worst-case reciprocal error from 248 to 3 ULPs.
+D. Kernels Performance
+We further evaluate exponential and logarithm performance
+using two kernels widely used in machine learning, signal
+processing, and scientific computing: SoftMax, defined in
+Equation (11), and Shannon entropy, defined in Equation (12).
+exp(xi−maxj xj )
+SoftMax(x)i =
+, i ∈1, . . . , n,
+n
+k=1
+exp(xk−max
+j
+xj )
+(11)
+H(X) =−
+v∈V
+pX (v) log2 pX (v), (12)
+where the first measures the performance impact of our expo-
+nential while the second one measures our logarithm impact.
+Our performance study in Figure 6 reveals that, on both
+kernels, the SIMD parallelism enabled by DAIE allows for
+a speedup between 1.2×and 2.0×for the safe implemen-
+tation, and from 1.5×to 2.2×for the unsafe variant. In
+detail, Figure 6 demonstrates that our methodology achieves
+comparable or better performance to existing solutions across
+all CPU platforms. Interestingly, our unsafe implementation
+achieves the best speedup across all CPU platforms for the
+SoftMax kernel. By providing both versions, we can clearly
+assess the cost of exception handling, showing how it has
+a major impact on the performance of NEON CPUs (up to
++30% throughput), while providing marginal improvements in
+AVX-512. Exception handling is expensive in SIMD scenarios;
+for this reason, we advocate for the existence of fast imple-
+mentations that sacrifice exception handling for performance.
+In many applications, the range of the input is constrained
+by nature, making exception handling futile and expensive. A
+clear example is the entropy kernel, where the inputs must lie
+in [0, 1], as they represent discrete probability densities.
+In the entropy kernel, we observe that the u35 SLEEF
+outperforms the DAIE safe implementation across all plat-
+forms, while the unsafe version is the fastest in two cases,
+highlighting the exception handling overheads.
+Figure 6 also shows the speedup achieved by AIE-MLs
+compared to the scalar CPU implementation on the Ryzen
+9 SoC. Unlike the other data points, those kernels use BF16
+precision. The first important observation is the absence of a
+baseline for the entropy kernel on AIE-ML. This is because,
+to our knowledge, there is no existing implementation of the
+binary logarithm on the AIE-ML architecture (and similarly
+AIE), proving the importance of DAIE to fully utilize the
+potential of such architecture. Regarding the SoftMax ker-
+nel, there exists a LUT-based implementation provided by
+MLIR-AIE for the exponential ex. This architecture supports
+innovative intrinsics for vectorized LUTs (see §III), and the
+exponential is the main demonstration of its functionality. We
+argue that, for the sake of exponential intrinsic computation,
+a polynomial approximation achieves comparable or better
+accuracy using a fraction of the memory to store polynomial
+coefficients (6 Bytes), compared to the costly LUT-based
+9
+
+===== PAGE 11 =====
+HEPHAESTUS Histogram Computation AIE-EPE Entropy Computation
+N
+FPGA
+Logic
+AI
+Engine
+NxM
+AIE-EPE
+M
+Intra-Layer
+Inter-Layer
+Fig. 7: Heterogeneous FPGA-AIE co-design of a Mutual Information (MI) accelerator [60]: the memory-intensive histogram
+computation better fits the FPGA reconfigurable fabric, while the floating-point intensive entropy phase exploits DAIE to
+design a solution capable of sustaining the peak SIMD throughput of each AIE tile.
+approach (1024 Bytes). While being a negligible amount of
+memory for most CPU use cases, a 1 KB lookup table per
+function can be costly on AIE, or CGRAs in general, as
+each tile only has 64 KB of SRAM memory for instructions,
+data, and working memory. In terms of performance, both
+the safe and unsafe versions outperform the LUT-based
+existing solution: our DAIE-based unsafe SoftMax implemen-
+tation achieves a 2.1×speedup over the scalar CPU version
+and 1.49×over the LUT-based reference in the MLIR-AIE
+library [25]. This gain is imputable to both the lower cycles-
+per-element of our exponential (Table VII) and the optimized
+memory management eased by our 32-element intrinsic.
+VI. CASE STUDY: DAIE IN FPGA-AIE SYSTEMS
+To assess DAIE’s effectiveness at a more complex level, we
+propose to integrate it into a state-of-the-art FPGA accelerator
+and then co-design its architectural organization. We choose
+HEPHAESTUS, an open-source FPGA accelerator for mutual
+information [60] – a metric that quantifies the alignment be-
+tween a reference and a floating image, central to applications
+such as image registration [39], [61]–[64] – since it heavily
+relies on FP32 logarithm and entropy computations.
+The mutual information algorithm consists of two macro-
+phases: a histogram computation that counts pixel occurrences
+in the images, and an entropy computation that applies Shan-
+non’s formula to produce the final metric. The accelerator
+maps this algorithm into the reconfigurable fabric through a
+nine-stage dataflow pipeline. Each of the two algorithm macro-
+phases is further parallelized with a map-reduce approach. In
+the first macro-phase, despite being parallelized over multiple
+Histogram Processing Elements (HPEs), memory-intensive
+accumulations across multiple on-chip memories dominate the
+computational cost. In contrast, floating-point computations
+for probabilities and logarithms of Shannon’s formula domi-
+nate the computational cost of the second macro-phase. Here,
+the parallelization is driven by Entropy Processing Elements
+(EPEs) that, in turn, heavily rely on the high-speed arithmetic
+DSPs when mapped onto FPGA fabric.
+We observe that AIEs would naturally suit the DSP-
+intensive phase. AIEs hardened logic would yield (i) a shorter
+critical path, since it does not pay the hardware reconfigurabil-
+ity tax of the FPGA, (ii) faster and massively parallel floating-
+point operations. Given the total absence of support for vector
+logarithm computations, DAIE precisely fills this gap.
+We co-design the original accelerator to take advantage of
+DAIE vector capabilities and design a map-reduce approach
+for the AIE fabric. Figure 7 depicts the resulting accelerator
+architectural organization. We kept the dataflow approach
+where at first images are processed on the FPGA to count
+pixel occurrences into on-chip memory arrays – the memory-
+intensive phase – and then stream the data to the AIE fabric.
+We design a new approach to scale the second macro-phase
+computation across the AIE array (Figure 7). To compute
+the mutual information (I(X; Y )) we need to derive marginal
+entropies (H(X) and H(Y )) and joint entropy (H(X, Y )) as
+in Equation (12). However, the former operates on |V|input
+data (i.e., bins of the marginal histogram), while the latter on
+|V|2 bins. Therefore, a single AIE tile can compute marginal
+entropy contributions, while for the joint one organize a more
+scalable solution to leverage AIEs spatial parallelism. We call
+it AIE-EPE: a processing grid of N ×M AIE tiles, whose
+dimensions are defined at compile time.
+Each of the N rows of the AIE-EPE is a 1D systolic
+array of M consecutive AIEs. Each AIE tile computes a
+partial vectorized entropy on its portion of the joint histogram
+(JXY ) and cascades the running result to its successor. More
+precisely, the AIE tile takes as input a portion of the joint
+histogram by reading 8 bins at a time, normalizes them in
+probabilities, computes log2(p) with DAIE, and accumulates
+−p·log2(p) through a lane-wise reduction. Thanks to the full
+vectorization of multiplication and logarithm, the kernel now
+sustains the peak SIMD throughput of the AIE FMA units.
+The final tile of the 1D systolic array outputs a partial mutual
+information which is then aggregated through a reduction tree
+of N−1 tiles before being written in memory.
+VII. CASE STUDY EVALUATION
+We evaluate the heterogeneous PL-AIE accelerator against
+the original PL-only accelerator on an AMD Versal VCK5000,
+using XRT to orchestrate host and device. For each run, two
+10
+
+===== PAGE 12 =====
+TABLE VIII: FPGA resource utilization and operating characteristics of the evaluated configurations. The FPGA-only baselines
+differ in histogram counter width (25 or 32 bit) and on-chip memory (BRAM or URAM); all AIE-based builds share the same
+32 URAM-based HPEs and leave no floating-point datapath in the Programmable Logic (PL).
+Configuration HPEs EPEs AIE Tiles REG LUT BRAM URAM DSP PL Freq. (MHz) Power (W)†
+HEPHAESTUSB-25 16 16 0 7.53% 17.30% 83.45% 0.00% 15.04% 215 38
+HEPHAESTUSU-25 32 32 0 15.34% 33.85% 91.47% 100.00% 29.67% 218 36
+HEPHAESTUSU-32 32 32 0 16.90% 35.79% 91.47% 100.00% 29.67% 215 36
+AIE-EPEscalar 32 0 3 4.09% 5.92% 5.07% 57.88% 0.00% 326 21
+AIE-EPE(1,1) 32 0 3 4.09% 5.92% 5.07% 57.88% 0.00% 326 21
+AIE-EPE(4,2) 32 0 12 4.52% 6.11% 5.07% 57.88% 0.00% 323 21
+AIE-EPE(8,2) 32 0 24 5.04% 6.61% 5.07% 57.88% 0.00% 316 22
+AIE-EPE(8,4) 32 0 40 6.09% 7.41% 5.07% 57.88% 0.00% 320 23
+AIE-EPE(16,2) 32 0 48 6.09% 7.33% 5.07% 57.88% 0.00% 324 23
+†Runtime power measured using xbutil, the AMD FPGA management utility.
+8-bit grayscale images of configurable size are generated with
+uniform random intensities. Each configuration is timed over
+100 repetitions, including PCIe overhead for data movement;
+we estimate board-level energy as E= PavgT , using runtime
+power P reported by xbutil and measured end-to-end
+latency T . From these runs we report mean and standard
+deviation (error bars in Figure 8). We then compute the ratio
+to the corresponding baseline at each image size and average
+the four ratios, so that every size counts equally rather than
+in proportion to its pixels. Correctness is checked against the
+original CPU baseline from the open-source repository [60].
+A. Hardware Impact
+Table VIII shows resource utilization, the PL frequency, and
+average power consumption for each accelerator configuration.
+To match the AIE’s constraint on acceptable input bitwidth,
+we must also adapt the PL histogram computation. While the
+original accelerator exploits narrow 25-bit counters for the
+histograms, the hybrid PL-AIE design must use 32-bit data.
+This modification (i) makes the FPGA histogram step less effi-
+cient (§VII-B) and (ii) forces the hybrid design to use URAM
+on-chip memory rather than BRAM alone. This adaptation
+is the price of supporting hybrid PL-AIE dataflow execution;
+consequently, every version of the hybrid accelerator needs
+32-bit counters and URAMs for the histogram computation.
+For completeness, we isolate the impact of each design choice
+to highlight DAIE gains. Table VIII reports all the considered
+configurations. HEPHAESTUSB-25 is the original design, with
+25-bit counters in BRAM. HEPHAESTUSU-25, instead, keeps
+the 25-bit counters but moves them to URAM, enabling higher
+histogram parallelism. HEPHAESTUSU-32, instead, shows the
+original PL-design but increases the histogram counters to
+32-bit, isolating the overhead needed for AIE integration
+into a PL-only design. For the heterogeneous PL-AIE case,
+AIE-EPEscalar retains the 32-bit counters for histograms, uses
+the same AIE-EPE design strategy to offload the entropy
+computation to the AIEs, but uses the logf libmath scalar
+implementation for Shannon’s entropy. Finally, for DAIE-
+powered AIE–PL designs – that use DAIE logarithm rather
+than standard API – we name them as AIE-EPEM,N , where
+M and N are the sizes for the systolic array grid employed.
+Table VIII reveals the impact of DAIE and our co-
+designed accelerator. Offloading the entropies macro-stage to
+the AIE fabric completely removes the pressure on PL DSPs.
+Such a modification implies (i) a lower power consump-
+tion and (ii) a shorter critical path with consequent higher
+achieved frequency. Quantitatively, all the versions using AIE
+– either using AIE-API or DAIE vectorized logarithm –
+close timing between 316 and 326 MHz, versus 215 MHz
+(HEPHAESTUSB-25) and 218 MHz (HEPHAESTUSU-25).
+This yields a +45.0% to +49.5% frequency improvement over
+HEPHAESTUSU-25, depending on the AIE-EPE array size. In
+addition, the PL-AIE designs drop runtime power from 36 W
+to 21–23 W (−41.7% with respect to HEPHAESTUSU-25);
+the reduction holds scaling the AIE-EPE arrays from 3 to 48
+tiles, since the extra overhead is 2 W only – significantly lower
+than the DSP-based alternatives.
+B. Performance Impact
+Figure 8 reports end-to-end latency – including PCIe and
+DDR host transfers – and energy for each configuration,
+scaling the image size from 512 ×512 to 4096 ×4096.
+In the MI pipeline, the cost of the entropy stage is largely
+independent of image size because it operates on fixed-size
+histograms, whereas histogram construction scales linearly
+with the number of pixels. Consequently, the benefit of of-
+floading entropy computation to the AIE depends on whether
+the resulting reduction in PL critical-path length outweighs the
+fixed cost of transferring histograms between the PL and AIE.
+Figure 8 clearly shows the trade-off that we described:
+at 512 ×512, the fixed cost of transferring the histograms
+from the PL to the AIE outweighs the potential latency
+gain. As the image size increases, this overhead is amortized
+over the growing cost of histogram construction, allowing the
+higher-frequency AIE-EPE designs to outperform the FPGA-
+only baseline. Notably, Figure 8 separates three effects. (i)
+Offloading alone is a net regression: with a scalar logarithm
+on three AIE tiles, AIE-EPEscalar runs up to 8.6× slower
+than HEPHAESTUSU-25 and only matches it at 4096 ×4096,
+11
+
+===== PAGE 13 =====
+HEPHAESTUSB − 25 HEPHAESTUSU − 25 AIE-EPEscalar AIE-EPE(1, 1) AIE-EPE(4, 2) AIE-EPE(8, 2) AIE-EPE(8, 4) AIE-EPE(16, 2)
+103
+12.4
+12.0
+11.6
+10.1
+9.8
+9.8
+9.5
+9.6
+447
+432
+244
+211
+206
+216
+219
+220
+Latency (ms)
+101
+100
+2.6
+3.1
+3.1
+3.6
+2.5
+2.5
+2.4
+2.4
+2.5
+1.9
+0.85
+0.83
+0.95
+0.73
+0.71
+0.73
+0.71
+Energy (mJ)
+113
+112
+0.53
+0.28
+0.28
+0.32
+0.30
+0.31
+0.30
+102
+101
+53.7
+40.5
+76.5
+52.6
+51.8
+52.0
+54.2
+57.0
+30.6
+30.0
+19.9
+15.4
+15.7
+16.8
+16.3
+10.2
+10.1
+11.2
+6.8
+6.7
+7.1
+7.0
+512 × 512 1024 × 1024 2048 × 2048 Image size
+4096 × 4096
+512 × 512 1024 × 1024 2048 × 2048 Image size
+4096 × 4096
+Fig. 8: End-to-end latency (including PCIe configuration and the two HEPHAESTUS to 4096 ×4096 pixels. The lower the transfer baselines better.
+to (B DDR memory and back to the host) for BRAMs, U for URAMs), scaling the and energy of every AIE-EPE
+input images from 512 ×512
+where the entropy stage is a small fraction of the pipeline.
+(ii) Vectorization recovers it: replacing that logarithm with
+DAIE on the same three tiles yields 1.15×–3.62×speedups
+and 1.15×–3.62×energy-efficiency improvements, at no hard-
+ware cost. (iii) Spatial scaling adds a further 1.3×on av-
+erage, which is what finally overtakes the PL-only baseline.
+Vectorization therefore contributes more than replication: no
+array size compensates for a scalar logarithm. The single-tile
+AIE-EPE(1,1) is comparable to HEPHAESTUSU-25, with an
+average speedup of 0.96×, but it reduces energy expense by
+1.64×because power lowers from 36 to 21 W. Scaling the
+AIE-EPE array trades cores for performance: AIE-EPE(8,2)
+achieves the highest average speedup at 1.15×, whereas AIE-
+EPE(4,2) provides the highest average energy reduction at
+1.91×, closely followed by AIE-EPE(8,2) at 1.89×against
+HEPHAESTUSU-25, averaged across image sizes. Breaking
+down such an average, AIE-EPE(8,2) showcases speedup
+of 0.92×, 1.15×, 1.32×, and 1.23× from 512 ×512 to
+4096 ×4096, and energy improvements of 1.51×, 1.89×,
+2.16×, and 2.01×. Notably, the 0.92×at 512 ×512 marks
+the amortization threshold: below it, the fixed PL–AIE transfer
+overcomes any improvement.
+The greatest gains over the same baseline are at 2048×2048.
+At this resolution, the workload is sufficiently large to amortize
+fixed transfer and launch overheads, but not yet dominated
+by histogram construction and memory traffic. AIE-EPE(8,4)
+therefore reaches a maximum speedup of 1.32×, while AIE-
+EPE(4,2) achieves a 2.16×reduction in energy. At 4096 ×
+4096, histogram computation and memory transfers account
+for a larger fraction of the total execution time, reducing the
+relative advantage of the AIE-EPE designs. Nevertheless, AIE-
+EPE(8,4) still provides the best latency improvement at 1.26×,
+and AIE-EPE(4,2) provides the best energy reduction at 2.09×.
+Beyond latency and energy, we verify that the approxima-
+tion does not alter the application result. We compute the
+mutual information both in software and on the accelerator,
+measuring an absolute error in the order of 10−3 at 512 ×512
+that decreases to 10−4 at 4096 ×4096. The trend follows
+the histogram counts: larger images yield larger counts, so
+the probability estimates entering the sensitive to the approximation.
+logarithm become less
+Insight – AIE offloading raises frequency (+45–49.5%)
+and cuts power (−36–42%) over HEPHAESTUSU-25, but
+only DAIE’s vectorized logarithm converts this into 1.33×
+speedup and 2.17×energy reduction.
+VIII. CONCLUSIONS
+Modern architectures rely on vector functional units to
+improve the throughput and energy efficiency of compute-
+intensive workloads, yet their datapaths lack native support
+for elementary functions such as logarithms and exponentials
+– operations widely used in machine learning, signal process-
+ing, and scientific computing. On CPUs, software libraries
+approximate them with floating-point division and 64-bit pre-
+cision [13], [14]; neither is available on modern NPUs, which
+fall back on poorly scalable pre-computed tables.
+To fill this gap, we propose DAIE, a vectorized elementary-
+function library requiring only FMA, integer and bitwise
+operations, casting, and predicated lane selection for exception
+handling. From three primitives – logarithm, exponential,
+and reciprocal – we derive 10 functions, targeting both AIE
+generations and portable on AVX-512 [27] and NEON [28].
+On CPUs, DAIE matches the accuracy of SLEEF and High-
+way at competitive throughput, holding 1-ULP FP32 error
+on reciprocal and exponential and 3–5 ULPs on logarithms,
+and accelerating SoftMax and entropy by up to 2.2×over
+scalar execution. On CPUs, DAIE matches the accuracy of
+SLEEF and Highway at competitive throughput, holding 1-
+ULP FP32 error on reciprocal and exponential and 3–5 ULPs
+on logarithms, and accelerating SoftMax and entropy by up
+to 2.2×(unsafe) over scalar execution. On first-generation
+AIE, DAIE replaces scalar fallback with fully vectorized
+kernels; on AIE-ML, it outperforms MLIR-AIE’s LUT-based
+exponential by 1.49×.
+Integrated into an open-source FPGA accelerator, powered designs showcase +45.0–49.5% frequency HEPHAESTUSU-25; our AIE-EPE(8,2) configuration a 1.15×latency and 1.89×energy reduction over the DAIE-
+over
+attains
+same
+12
+
+===== PAGE 14 =====
+FPGA-only baseline, averaged across image sizes from 512 ×
+512 to 4096 ×4096 – a real-world example of the impact
+a single accelerated primitive can have on a heterogeneous
+system.
+13
+
+===== PAGE 15 =====
+ACKNOWLEDGEMENTS
+The authors used an LLM to improve text readability; all
+output was manually verified for technical correctness.
+REFERENCES
+[1] A. Khadem, D. Fujiki, H. Chen, Y. Gu, N. Talati, S. Mahlke, and R. Das,
+“Multi-dimensional vector isa extension for mobile in-cache computing,”
+in 2025 IEEE International Symposium on High Performance Computer
+Architecture (HPCA). IEEE, 2025, pp. 487–503.
+[2] Z. Liu, X. Luo, J. Guo, W. Ni, Y. Zhou, Y. Guan, C. Guo, W. Cui,
+Y. Feng, M. Guo, Y. Zhu, M. Zhang, C. Jin, and J. Leng, “Vq-llm: High-
+performance code generation for vector quantization augmented llm
+inference,” in 2025 IEEE International Symposium on High Performance
+Computer Architecture (HPCA). IEEE, 2025, pp. 1496–1509.
+[3] X. Xie, Z. Liang, P. Gu, A. Basak, L. Deng, L. Liang, X. Hu, and
+Y. Xie, “Spacea: Sparse matrix vector multiplication on processing-in-
+memory accelerator,” in 2021 IEEE International Symposium on High-
+Performance Computer Architecture (HPCA). IEEE, 2021, pp. 570–
+583.
+[4] J. Pavon, I. V. Valdivieso, A. Barredo, J. Marimon, M. Moreto, F. Moll,
+O. Unsal, M. Valero, and A. Cristal, “Via: A smart scratchpad for vector
+units with application to sparse matrix computations,” in 2021 IEEE
+International Symposium on High-Performance Computer Architecture
+(HPCA). IEEE, 2021, pp. 921–934.
+[5] C. R. Lazo, E. Reggiani, C. R. Morales, R. F. Bagu´ e, L. A. V. Vargas,
+¨
+M. A. R. Salinas, M. V. Cort´ es, O. S.
+Unsal, and A. Cristal, “Adaptable
+register file organization for vector processors,” in 2022 IEEE Interna-
+tional Symposium on High-Performance Computer Architecture (HPCA).
+IEEE, 2022, pp. 786–799.
+[6] K. Al-Hawaj, T. Ta, N. Cebry, S. Agwa, O. Afuye, E. Hall, C. Golden,
+A. B. Apsel, and C. Batten, “Eve: Ephemeral vector engines,” in
+2023 IEEE International Symposium on High-Performance Computer
+Architecture (HPCA). IEEE, 2023, pp. 691–704.
+[7] J. Pav´ on, I. V. Valdivieso, J. Marimon, R. Figueras, F. Moll, O. Unsal,
+M. Valero, and A. Cristal, “Vaquero: A scratchpad-based vector accel-
+erator for query processing,” in 2023 IEEE International Symposium on
+High-Performance Computer Architecture (HPCA). IEEE, 2023, pp.
+1289–1302.
+[8] J. Fowers, K. Ovtcharov, M. Papamichael, T. Massengill, M. Liu,
+D. Lo, S. Alkalay, M. Haselman, L. Adams, M. Ghandi, S. Heil,
+P. Patel, A. Sapek, G. Weisz, L. Woods, S. Lanka, S. K. Reinhardt,
+A. M. Caulfield, E. S. Chung, and D. Burger, “A configurable cloud-
+scale dnn processor for real-time ai,” in 2018 ACM/IEEE 45th Annual
+International Symposium on Computer Architecture (ISCA). IEEE,
+2018, pp. 1–14.
+[9] S. Ghodrati, H. Sharma, C. Young, N. S. Kim, and H. Esmaeilzadeh,
+“Bit-parallel vector composability for neural acceleration,” in 2020 57th
+ACM/IEEE Design Automation Conference (DAC). IEEE, 2020, pp.
+1–6.
+[10] C. Wang, C. Fang, X. Wu, Z. Wang, and J. Lin, “Speed: A scalable risc-v
+vector processor enabling efficient multiprecision dnn inference,” IEEE
+Transactions on Very Large Scale Integration (VLSI) Systems, vol. 33,
+no. 1, pp. 207–220, 2024.
+[11] F. Minervini, O. Palomar, O. Unsal, E. Reggiani, J. Quiroga, J. Marimon,
+C. Rojas, R. Figueras, A. Ruiz, A. Gonzalez, J. Mendoza, I. Vargas,
+C. Hernandez, J. Cabre, L. Khoirunisya, M. Bouhali, J. Pavon, F. Moll,
+M. Olivieri, M. Kovac, M. Kovac, L. Dragic, M. Valero, and A. Cristal,
+“Vitruvius+: An area-efficient risc-v decoupled vector coprocessor for
+high performance computing applications,” ACM Transactions on Ar-
+chitecture and Code Optimization, vol. 20, no. 2, pp. 1–25, 2023.
+˙
+[12] M. Wipfli, G.
+Islamo˘ glu, N. K. Purayil, A. Garofalo, and L. Benini,
+“Vmxdotp: A risc-v vector isa extension for efficient microscaling (mx)
+format acceleration,” in 2026 Design, Automation & Test in Europe
+Conference (DATE). IEEE, 2026, pp. 1–7.
+[13] N. Shibata and F. Petrogalli, “Sleef: A portable vectorized library of c
+standard mathematical functions,” IEEE Transactions on Parallel and
+Distributed Systems, vol. 31, no. 6, pp. 1316–1327, 2020.
+[14] J. Wassenberg and H. Contributors, “Google Highway: Performance-
+portable, length-agnostic SIMD with runtime dispatch,” https://github.
+com/google/highway, 2026, c++ portable SIMD library, accessed 2026-
+06-23.
+[15] S. Scholze, J. Partzsch, S. H¨ oppner, F. Kelber, A. Dixius, M. Stolba,
+S. Arfa, M. Berthel, G. Ellguth, J. Garside et al., “The spinnaker2 chip: a
+many-core platform for flexible and scalable brain-inspired computing,”
+IEEE Open Journal of Circuits and Systems, 2026.
+[16] E. Del Sozzo, X. Wang, B. Adhi, C. Cortes, J. Anderson, and K. Sano,
+“Exploration of trade-offs between general-purpose and specialized
+processing elements in hpc-oriented cgra,” in 2024 IEEE International
+Parallel and Distributed Processing Symposium (IPDPS). IEEE, 2024,
+pp. 668–680.
+[17] E. Hunhoff, J. Melber, K. Denolf, A. Bisca, S. Bayliss, S. Neuendorffer,
+J. Fifield, J. Lo, P. Vasireddy, P. James-Roxby, and E. Keller, “Efficiency,
+expressivity, and extensibility in a close-to-metal npu programming
+interface,” in 2025 IEEE 33rd Annual International Symposium on Field-
+Programmable Custom Computing Machines (FCCM). IEEE, 2025, pp.
+85–94.
+[18] H. Liao, J. Tu, J. Xia, and X. Zhou, “DaVinci: A scalable architecture
+for neural network computing,” in Hot Chips Symposium on High-
+Performance Chips (HCS), 2019, pp. 1–44.
+[19] E. Talpes, D. D. Sarma, G. Venkataramanan, P. Bannon, B. McGee,
+B. Floering, A. Jalote, C. Hsiong, S. Arora, A. Gorti, and G. S.
+Sachdev, “Compute Solution for Tesla’s Full Self-Driving Computer,”
+IEEE Micro, vol. 40, no. 2, pp. 25–35, 2020.
+[20] B. Rutledge, “Introducing Coral NPU: A full-stack platform for
+Edge AI,” https://developers.googleblog.com/introducing-coral-npu-a-
+full-stack- platform-for-edge-ai/, Oct 2025, google Developers Blog.
+[21] N. P. Jouppi, C. Young, N. Patil, D. Patterson, G. Agrawal,
+R. Bajwa, S. Bates, S. Bhatia, N. Boden, A. Borchers, R. Boyle,
+P.-l. Cantin, C. Chao, C. Clark, J. Coriell, M. Daley, M. Dau,
+J. Dean, B. Gelb, T. V. Ghaemmaghami, R. Gottipati, W. Gulland,
+R. Hagmann, C. R. Ho, D. Hogberg, J. Hu, R. Hundt, D. Hurt,
+J. Ibarz, A. Jaffey, A. Jaworski, A. Kaplan, H. Khaitan, D. Killebrew,
+A. Koch, N. Kumar, S. Lacy, J. Laudon, J. Law, D. Le, C. Leary,
+Z. Liu, K. Lucke, A. Lundin, G. MacKean, A. Maggiore, M. Mahony,
+K. Miller, R. Nagarajan, R. Narayanaswami, R. Ni, K. Nix, T. Norrie,
+M. Omernick, N. Penukonda, A. Phelps, J. Ross, M. Ross, A. Salek,
+E. Samadiani, C. Severn, G. Sizikov, M. Snelham, J. Souter,
+D. Steinberg, A. Swing, M. Tan, G. Thorson, B. Tian, H. Toma,
+E. Tuttle, V. Vasudevan, R. Walter, W. Wang, E. Wilcox, and D. H.
+Yoon, “In-Datacenter Performance Analysis of a Tensor Processing
+Unit,” in Proceedings of the 44th Annual International Symposium
+on Computer Architecture, ser. ISCA ’17. New York, NY, USA:
+Association for Computing Machinery, 2017, p. 1–12. [Online].
+Available: https://doi.org/10.1145/3079856.3080246
+[22] D. Abts, J. Ross, J. Sparling, M. Wong-VanHaren, M. Baker, T. Hawkins,
+A. Bell, J. Thompson, T. Kahsai, G. Kimmell, J. Hwang, R. Leslie-
+Hurd, M. Bye, E. Creswick, M. Boyd, M. Venigalla, E. Laforge,
+J. Purdy, P. Kamath, D. Maheshwari, M. Beidler, G. Rosseel, O. Ahmad,
+G. Gagarin, R. Czekalski, A. Rane, S. Parmar, J. Werner, J. Sproch,
+A. Macias, and B. Kurtz, “Think Fast: A Tensor Streaming Processor
+(TSP) for Accelerating Deep Learning Workloads,” in International
+Symposium on Computer Architecture, 2020, pp. 145–158.
+[23] X. Fu, Z. Zhang, H. Fan, G. Huang, M. El-Shabani, R. Huang,
+R. Solanki, F. Wu, R. Diamant, and Y. Wang, “Distributed Training
+of Large Language Models on AWS Trainium,” in Proceedings of
+ACM Symposium on Cloud Computing, ser. SoCC ’24. New York,
+NY, USA: Association for Computing Machinery, 2024, p. 961–976.
+[Online]. Available: https://doi.org/10.1145/3698038.3698535
+[24] S. Xu and C. Ramakrishnan, “ Inside Maia 100 ,” in 2024
+IEEE Hot Chips 36 Symposium (HCS). Los Alamitos, CA, USA:
+IEEE Computer Society, Aug. 2024, pp. 1–17. [Online]. Available:
+https://doi.ieeecomputersociety.org/10.1109/HCS61935.2024.10665248
+[25] Xilinx, “MLIR-AIE: An MLIR-based toolchain for AMD AI engine
+devices,” https://github.com/Xilinx/mlir-aie, 2026, accessed 2026-06-22.
+[26] P. T. P. Tang, “Table-driven implementation of the exponential function
+in IEEE floating-point arithmetic,” ACM Transactions on Mathematical
+Software, vol. 15, no. 2, pp. 144–157, Jun. 1989.
+[27] Intel Corporation, “Intel® advanced vector extensions 512 (intel®
+avx-512),” https://www.intel.com/content/www/us/en/architecture-and-
+technology/avx-512-overview.html, 2023, accessed 2026.
+[28] Arm Limited, “Neon: Advanced SIMD Architecture Extension,” https:
+//developer.arm.com/Architectures/Neon, accessed 2026.
+[29] A. Rico, S. Pareek, J. Cabezas, D. Clarke, B. Ozgul, F. Barat, Y. Fu,
+S. M¨ unz, D. Stuart, P. Schlangen, P. Duarte, S. Date, I. Paul, J. Weng,
+14
+
+===== PAGE 16 =====
+S. Santan, V. Kathail, A. Sirasao, and J. Noguera, “Amd xdna npu in
+ryzen ai processors,” IEEE Micro, vol. 44, no. 6, pp. 73–82, 2024.
+[30] B. Gaide, D. Gaitonde, C. Ravishankar, and T. Bauer, “Xilinx adaptive
+compute acceleration platform: Versaltm architecture,” in Proceedings of
+the 2019 ACM/SIGDA International Symposium on Field-Programmable
+Gate Arrays, 2019, pp. 84–93.
+[31] E. Taka, A. Arora, K. C. Wu, and D. Marculescu, “MaxEVA: Maxi-
+mizing the Efficiency of Matrix Multiplication on Versal AI Engine,”
+in 2023 International Conference on Field Programmable Technology
+(ICFPT). IEEE, 2023, pp. 96–105.
+[32] J. Zhuang, J. Lau, H. Ye, Z. Yang, S. Ji, J. Lo, K. Denolf,
+S. Neuendorffer, A. Jones, J. Hu, Y. Shi, D. Chen, J. Cong, and
+P. Zhou, “Charm 2.0: Composing heterogeneous accelerators for deep
+learning on versal acap architecture,” ACM Trans. Reconfigurable
+Technol. Syst., vol. 17, no. 3, Sep. 2024. [Online]. Available:
+https://doi.org/10.1145/3686163
+[33] W. Zhang, Y. Zhang, Y. Liu, L. Wu, and X. Hu, “Reata:
+An efficient vision transformer accelerator featuring a resource-
+optimized attention design on&nbsp;versal&nbsp;acap,” ACM Trans.
+Reconfigurable Technol. Syst., vol. 19, no. 1, Mar. 2026. [Online].
+Available: https://doi.org/10.1145/3779444
+[34] J. Zhuang, S. Xiang, H. Chen, N. Zhang, Z. Yang, T. Mao, Z. Zhang, and
+P. Zhou, “Aries: An agile mlir-based compilation flow for reconfigurable
+devices with ai engines,” in Proceedings of the 2025 ACM/SIGDA
+International Symposium on Field Programmable Gate Arrays (FPGA
+’25). Monterey, CA, USA: ACM, Feb. 2025, pp. 92–102.
+[35] J. Kimko and J. Cong, “When systolic arrays meet ai engines: Archi-
+tectural constraints on amd versal acap,” in 2026 IEEE 34th Annual
+International Symposium on Field-Programmable Custom Computing
+Machines (FCCM). IEEE, 2026, pp. 185–193.
+[36] E. Wang, S. Bayliss, A. Bisca, Z. Blair, S. Chowdhary, K. Denolf,
+J. Fifield, B. Freiberger, E. Hunhoff, P. James-Roxby, J. Lo, J. Melber,
+S. Neuendorffer, E. Richter, A. Rosti, J. Setoain, G. Singh, E. Taka,
+P. Vasireddy, Z. Yu, N. Zhang, and J. Zhuang, “From loop nests to
+silicon: Mapping ai workloads onto amd npus with mlir-air,” ACM
+Transactions on Reconfigurable Technology and Systems, vol. 19, no. 2,
+pp. 1–36, 2026.
+[37] H. Yan, J. Yen, R. Zhang, A. Boutros, and V. Betz, “The optimal, the fast,
+and the hybrid: Automatic placement and routing for aie arrays,” in 2026
+IEEE 34th Annual International Symposium on Field-Programmable
+Custom Computing Machines (FCCM). IEEE, 2026, pp. 1–9.
+[38] J. Menzel and C. Plessl, “Efficient and distributed computation of elec-
+tron repulsion integrals on amd ai engines,” in 2025 IEEE 33rd Annual
+International Symposium on Field-Programmable Custom Computing
+Machines (FCCM), 05 2025, pp. 95–104.
+[39] G. Sorrentino, P. S. Galfano, E. D’Arnese, and D. Conficconi, “Soaring
+with trilli: An hw/sw heterogeneous accelerator for multi-modal image
+registration,” in 2025 IEEE 33rd Annual International Symposium on
+Field-Programmable Custom Computing Machines (FCCM). IEEE,
+2025, pp. 56–65.
+[40] G. Sorrentino, P. S. Galfano, C. Di Salvo, E. D’Arnese, and D. Con-
+ficconi, “Adaptive aie–pl systems for efficient end-to-end pyramidal 3d
+image registration,” in 2026 IEEE 34th Annual International Symposium
+on Field-Programmable Custom Computing Machines (FCCM). IEEE,
+2026, pp. 194–203.
+[41] N. Brown, “Exploring the versal ai engines for accelerating stencil-
+based atmospheric advection simulation,” in Proceedings of the
+2023 ACM/SIGDA International Symposium on Field Programmable
+Gate Arrays, ser. FPGA ’23. New York, NY, USA: Association
+for Computing Machinery, 2023, p. 91–97. [Online]. Available:
+https://doi.org/10.1145/3543622.3573047
+[42] C. Heinz, T. Kalkhof, Y. Lavan, and A. Koch, “Tapasco-aie: An open-
+source framework for streaming-based heterogeneous acceleration using
+amd ai engines,” in 2024 IEEE International Parallel and Distributed
+Processing Symposium Workshops (IPDPSW). IEEE, 2024, pp. 155–
+161.
+[43] N. Perryman, C. Wilson, and A. George, “Evaluation of xilinx versal
+architecture for next-gen edge computing in space,” in 2023 IEEE
+aerospace conference. IEEE, 2023, pp. 1–11.
+[44] S. Wang and P. Kanwar, “Bfloat16: The secret to high
+performance on cloud tpus,” Google Cloud Blog, Aug 2019.
+[Online]. Available: https://cloud.google.com/blog/products/ai-machine-
+learning/bfloat16-the-secret-to-high-performance-on-cloud-tpus
+[45] J. P. Lim, M. Aanjaneya, J. Gustafson, and S. Nagarakatte, “An
+approach to generate correctly rounded math libraries for new floating
+point variants,” Proc. ACM Program. Lang., vol. 5, no. POPL, Jan.
+2021. [Online]. Available: https://doi.org/10.1145/3434310
+[46] A. Sibidanov, P. Zimmermann, and S. Glondu, “The core-math project,”
+in 2022 IEEE 29th Symposium on Computer Arithmetic (ARITH), 2022,
+pp. 26–34.
+[47] O. Kupriianova and C. Lauter, “Metalibm: A mathematical functions
+code generator,” in Mathematical Software – ICMS 2014, H. Hong and
+C. Yap, Eds. Berlin, Heidelberg: Springer Berlin Heidelberg, 2014, pp.
+713–717.
+[48] M. Dukhan and R. Vuduc, “Methods for high-throughput computation
+of elementary functions,” in International Conference on Parallel Pro-
+cessing and Applied Mathematics. Springer, 2013, pp. 86–95.
+[49] T. Ewart, F. Cremonesi, F. Sch¨ urmann, and F. Delalondre, “Polynomial
+evaluation on superscalar architecture, applied to the elementary function
+ex,” ACM Transactions on Mathematical Software (TOMS), vol. 46,
+no. 3, pp. 1–22, 2020.
+[50] Advanced Micro Devices, Inc., “AI engine API overview,”
+https://docs.amd.com/r/en-US/ug1079-ai-engine-kernel-coding/AI-
+Engine-API-Overview, 2025, uG1079; accessed 2026-06-22.
+[51] J. N. Mitchell, “Computer multiplication and division using binary
+logarithms,” IRE Transactions on Electronic Computers, vol. EC-11,
+no. 4, pp. 512–517, Aug. 1962.
+[52] W. G. Horner, “A new method of solving numerical equations of all
+orders, by continuous approximation,” Philosophical Transactions of the
+Royal Society of London, vol. 109, pp. 308–335, 1819.
+[53] F. Khattak and M. Mikaitis, “Accurate models of nvidia tensor cores,”
+ACM Transactions on Architecture and Code Optimization, 2026.
+[54] H. Kaul, M. Anders, S. Mathew, S. Kim, and R. Krishnamurthy,
+“Optimized fused floating-point many-term dot-product hardware for
+machine learning accelerators,” in 2019 IEEE 26th Symposium on
+Computer Arithmetic (ARITH). IEEE, 2019, pp. 84–87.
+[55] F. Niknia, Z. Wang, S. Liu, P. Reviriego, Z. Gao, P. Montuschi, and
+F. Lombardi, “A configurable floating-point fused multiply-add design
+with mixed precision for ai accelerators,” IEEE Transactions on Circuits
+and Systems for Artificial Intelligence, 2025.
+[56] K. Yang and J. F. Mart´ ınez, “Floatap: Supporting high-performance
+floating-point arithmetic in associative processors,” in 2024 57th
+IEEE/ACM International Symposium on Microarchitecture (MICRO).
+IEEE, 2024, pp. 657–670.
+[57] P. T. P. Tang, “Table-driven implementation of the logarithm function
+in IEEE floating-point arithmetic,” ACM Transactions on Mathematical
+Software, vol. 16, no. 4, pp. 378–400, Dec. 1990.
+[58] Sun Microsystems, Inc., “FDLIBM: Freely distributable LIBM,” https:
+//www.netlib.org/fdlibm/, 1993, version 5.3; accessed 2026-06-22.
+[59] C. Anderson, M. Cornea, A. Stepin, and M. T. Panu, “Correctly rounded
+functions for vector applications: A performance study,” arXiv preprint
+arXiv:2605.15547, 2026.
+[60] G. Sorrentino, M. Venere, D. Conficconi, E. D’Arnese, and M. D.
+Santambrogio, “Hephaestus : Codesigning and automating 3d image
+registration on reconfigurable architectures,” in ACM Transactions on
+Embedded Computing Systems (TECS), vol. 22, no. 5s, 2023. [Online].
+Available: https://doi.org/10.1145/3607928
+[61] B. Zitov´ a and J. Flusser, “Image registration methods: a survey,” Image
+Vis. Comput., vol. 21, no. 11, pp. 977–1000, 2003. [Online]. Available:
+https://doi.org/10.1016/S0262-8856(03)00137-9
+[62] E. D’Arnese, D. Conficconi, E. D. Sozzo, L. Fusco, D. Sciuto, and
+M. D. Santambrogio, “Faber: A hardware/software toolchain for image
+registration,” IEEE Transactions on Parallel and Distributed Systems,
+vol. 34, no. 1, pp. 291–303, 2023.
+[63] A. Melbourne, G. R. Ridgway, and D. J. Hawkes, “Image
+similarity metrics in image registration,” in Medical Imaging 2010:
+Image Processing, San Diego, California, USA, February 14-16,
+2010, ser. SPIE Proceedings, B. M. Dawant and D. R. Haynor,
+Eds., vol. 7623. SPIE, 2010, p. 762335. [Online]. Available:
+https://doi.org/10.1117/12.840389
+[64] L. G. Brown, “A survey of image registration techniques,” ACM
+Comput. Surv., vol. 24, no. 4, pp. 325–376, 1992. [Online]. Available:
+https://doi.org/10.1145/146370.146374
+15

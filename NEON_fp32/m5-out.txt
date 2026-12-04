@@ -1,0 +1,210 @@
+=== Building arm accuracy test ===
+Built /Users/giacomobrunetta/Projects/DAIE/bin/accuracy_test_arm
+
+=== Running arm accuracy test: all both ===
+Function: inv
+Range: [0x00000000, 0x100000000)
+DAIE 1: inv_avx512 (safe)
+DAIE 2: inv_avx512_unsafe (unsafe)
+Base:   scalar 1.0f / x
+Total values: 4294967296
+Vector lanes:  4
+
+=== Throughput ===
+implementation                    seconds        vectors/s       elements/s     checksum
+scalar 1.0f / x                  4.192001    256140641.188   1024562564.751   0xa18b3600
+inv_avx512                       5.828453    184224154.162    736896616.649   0xe9ce7a2c
+inv_avx512_unsafe                5.008863    214368375.418    857473501.671   0x1cd07461
+
+=== Accuracy: inv_avx512 vs base ===
+Exact bit matches:           2966273507
+Exact value matches:         2966273506
+Class mismatches:            0
+Finite pairs:                4273995774
+Finite unequal values:       1311916576
+Average ULP mismatch:        1.000000
+Mean ULP finite:             0.306953
+Max ULP:                     1
+Average bf16 ULP mismatch:   0.000015
+Mean bf16 ULP finite:        0.000005
+Max bf16 ULP:                1
+NaN payload mismatches:      16777213
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+Worst ULP case:
+  input = 0x0020016b ( 2.939244548e-39)
+  daie  = 0x7f7ff4a8 ( 3.402234668e+38, pos finite)
+  sleef = 0x7f7ff4a9 ( 3.402234871e+38, pos finite)
+
+Worst bfloat16 ULP case:
+  input = 0x0024bc45 ( 3.373616244e-39)
+  daie  = 0x7f5f0000 ( 2.964178431e+38, pos finite)
+  sleef = 0x7f5effff ( 2.964178228e+38, pos finite)
+
+=== Accuracy: inv_avx512_unsafe vs base ===
+Exact bit matches:           2939072194
+Exact value matches:         2939072194
+Class mismatches:            37748738
+Finite pairs:                4273995774
+Finite unequal values:       1334923580
+Average ULP mismatch:        73408.688866
+Mean ULP finite:             22928.190603
+Max ULP:                     11744044
+Average bf16 ULP mismatch:   1.113886
+Mean bf16 ULP finite:        0.347907
+Max bf16 ULP:                179
+NaN payload mismatches:      0
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+Worst ULP case:
+  input = 0x00200001 ( 2.938737278e-39)
+  daie  = 0x7ecccccc ( 1.361129387e+38, pos finite)
+  sleef = 0x7f7ffff8 ( 3.402822047e+38, pos finite)
+
+Worst bfloat16 ULP case:
+  input = 0x00200001 ( 2.938737278e-39)
+  daie  = 0x7ecccccc ( 1.361129387e+38, pos finite)
+  sleef = 0x7f7ffff8 ( 3.402822047e+38, pos finite)
+
+
+Function: exp2
+Range: [0x00000000, 0x100000000)
+DAIE 1: exp2_avx512 (safe)
+DAIE 2: exp2_avx512_unsafe (unsafe)
+Base:   scalar exp2f
+Total values: 4294967296
+Vector lanes:  4
+
+=== Throughput ===
+implementation                    seconds        vectors/s       elements/s     checksum
+scalar exp2f                     5.497890    195300710.636    781202842.545   0x0014bef4
+exp2_avx512                      9.779563    109794458.505    439177834.020   0x3da3fa3d
+exp2_avx512_unsafe               4.457686    240874261.668    963497046.674   0xd484d9e4
+
+=== Accuracy: exp2_avx512 vs base ===
+Exact bit matches:           4274081176
+Exact value matches:         4265692568
+Class mismatches:            65535
+Finite pairs:                2249588736
+Finite unequal values:       12497514
+Average ULP mismatch:        1.000000
+Mean ULP finite:             0.005555
+Max ULP:                     1
+Average bf16 ULP mismatch:   0.000009
+Mean bf16 ULP finite:        0.000000
+Max bf16 ULP:                1
+NaN payload mismatches:      8388606
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+Worst ULP case:
+  input = 0x33b8aa30 ( 8.599124612e-08)
+  daie  = 0x3f800000 ( 1.000000000e+00, pos finite)
+  sleef = 0x3f800001 ( 1.000000119e+00, pos finite)
+
+Worst bfloat16 ULP case:
+  input = 0x3c37f22a ( 1.122717001e-02)
+  daie  = 0x3f810000 ( 1.007812500e+00, pos finite)
+  sleef = 0x3f80ffff ( 1.007812381e+00, pos finite)
+
+=== Accuracy: exp2_avx512_unsafe vs base ===
+Exact bit matches:           3071305222
+Exact value matches:         3054790152
+Class mismatches:            1211969110
+Finite pairs:                2439982678
+Finite unequal values:       203790841
+Average ULP mismatch:        1027954004.354009
+Mean ULP finite:             85856187.810453
+Max ULP:                     2139094965
+Average bf16 ULP mismatch:   15685.536176
+Mean bf16 ULP finite:        1310.078402
+Max bf16 ULP:                32639
+NaN payload mismatches:      0
+Zero sign mismatches:        262144
+Inf sign mismatches:         4456448
+Finite sign mismatches:      100122624
+
+Worst ULP case:
+  input = 0xcf00ae56 (-2.158908928e+09)
+  daie  = 0x7f7fffb5 ( 3.402808457e+38, pos finite)
+  sleef = 0x00000000 ( 0.000000000e+00, +0)
+
+Worst bfloat16 ULP case:
+  input = 0xcf00ae39 (-2.158901504e+09)
+  daie  = 0x7f7f009f ( 3.389563638e+38, pos finite)
+  sleef = 0x00000000 ( 0.000000000e+00, +0)
+
+
+Function: log2
+Range: [0x00000000, 0x100000000)
+DAIE 1: log2_avx512 (safe)
+DAIE 2: log2_avx512_unsafe (unsafe)
+Base:   scalar log2f
+Total values: 4294967296
+Vector lanes:  4
+
+=== Throughput ===
+implementation                    seconds        vectors/s       elements/s     checksum
+scalar log2f                     6.358565    168865431.744    675461726.978   0xee398fba
+log2_avx512                      7.747482    138592361.234    554369444.937   0x6f92c147
+log2_avx512_unsafe               4.440726    241794207.524    967176830.095   0x1f28f3af
+
+=== Accuracy: log2_avx512 vs base ===
+Exact bit matches:           4261353787
+Exact value matches:         2122258746
+Class mismatches:            0
+Finite pairs:                2139095038
+Finite unequal values:       16836296
+Average ULP mismatch:        1.005238
+Mean ULP finite:             0.007912
+Max ULP:                     4
+Average bf16 ULP mismatch:   0.000017
+Mean bf16 ULP finite:        0.000000
+Max bf16 ULP:                1
+NaN payload mismatches:      16777213
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+Worst ULP case:
+  input = 0x3f3fd4ad ( 7.493389249e-01)
+  daie  = 0xbed52688 (-4.163095951e-01, neg finite)
+  sleef = 0xbed5268c (-4.163097143e-01, neg finite)
+
+Worst bfloat16 ULP case:
+  input = 0x00020001 ( 1.836723936e-40)
+  daie  = 0xc3040000 (-1.320000000e+02, neg finite)
+  sleef = 0xc303ffff (-1.319999847e+02, neg finite)
+
+=== Accuracy: log2_avx512_unsafe vs base ===
+Exact bit matches:           2114403428
+Exact value matches:         2114403428
+Class mismatches:            2155872257
+Finite pairs:                2139095038
+Finite unequal values:       24691611
+Average ULP mismatch:        36500.035658
+Mean ULP finite:             421.320543
+Max ULP:                     1507328
+Average bf16 ULP mismatch:   0.559367
+Mean bf16 ULP finite:        0.006457
+Max bf16 ULP:                23
+NaN payload mismatches:      0
+Zero sign mismatches:        0
+Inf sign mismatches:         0
+Finite sign mismatches:      0
+
+Worst ULP case:
+  input = 0x00000001 ( 1.401298464e-45)
+  daie  = 0xc2fe0000 (-1.270000000e+02, neg finite)
+  sleef = 0xc3150000 (-1.490000000e+02, neg finite)
+
+Worst bfloat16 ULP case:
+  input = 0x00000001 ( 1.401298464e-45)
+  daie  = 0xc2fe0000 (-1.270000000e+02, neg finite)
+  sleef = 0xc3150000 (-1.490000000e+02, neg finite)
+

@@ -1,0 +1,62 @@
+machine,isa,workload,implementation,library,variant,speedup
+porthos,avx512,softmax,scalar expf,libm,reference,1.0
+porthos,avx512,softmax,daie_exp,daie,safe,1.706648509116532
+porthos,avx512,softmax,daie_exp_unsafe,daie,unsafe,1.7666713177495645
+porthos,avx512,softmax,Sleef_exp2f16_u35avx512f_log2e,sleef,u35,1.7180306539361425
+porthos,avx512,softmax,Sleef_expf16_u10avx512f,sleef,u10,1.6029888844748879
+porthos,avx512,softmax,hwy::Exp,highway,accurate,1.1208994557884662
+porthos,avx512,softmax,hwy::FastExp,highway,fast,1.192519778538812
+porthos,avx512,entropy,scalar log2f,libm,reference,1.0
+porthos,avx512,entropy,daie_log2,daie,safe,1.6840278635466657
+porthos,avx512,entropy,daie_log2_unsafe,daie,unsafe,1.761478646802188
+porthos,avx512,entropy,Sleef_log2f16_u35avx512f,sleef,u35,1.8544897475350768
+porthos,avx512,entropy,Sleef_log2f16_u10avx512f,sleef,u10,1.543327782722525
+porthos,avx512,entropy,hwy::Log2,highway,accurate,1.2149355090819125
+porthos,avx512,entropy,hwy::FastLog2,highway,fast,1.3454283211636027
+porthos,aie,entropy,entropy_daie_bf16,daie,aie,1.7897895962537986
+porthos,aie,softmax,softmax_daie_bf16_streaming,daie,streaming,2.0978526708591416
+porthos,aie,softmax,lut_softmax_bf16,aie_runtime,lut,1.4044091701671093
+sami,neon,softmax,scalar expf,libm,reference,1.0
+sami,neon,softmax,daie_exp,daie,safe,1.264007031900394
+sami,neon,softmax,daie_exp_unsafe,daie,unsafe,1.6775433870861582
+sami,neon,softmax,Sleef_exp2f4_u35advsimd_log2e,sleef,u35,1.5981431024686183
+sami,neon,softmax,Sleef_expf4_u10advsimd,sleef,u10,1.3854495422860855
+sami,neon,softmax,hwy::Exp,highway,accurate,1.2919261812449743
+sami,neon,softmax,hwy::FastExp,highway,fast,1.3721937536407496
+sami,neon,entropy,scalar log2f,libm,reference,1.0
+sami,neon,entropy,daie_log2,daie,safe,1.245573037817925
+sami,neon,entropy,daie_log2_unsafe,daie,unsafe,1.5886111087176993
+sami,neon,entropy,Sleef_log2f4_u35advsimd,sleef,u35,1.3528893040062309
+sami,neon,entropy,Sleef_log2f4_u10advsimd,sleef,u10,1.1104949753397748
+sami,neon,entropy,hwy::Log2,highway,accurate,1.0998772950639624
+sami,neon,entropy,hwy::FastLog2,highway,fast,1.2215144975148862
+m5,neon,softmax,scalar expf,libm,reference,1.0
+m5,neon,softmax,daie_exp,daie,safe,1.22562233298007
+m5,neon,softmax,daie_exp_unsafe,daie,unsafe,1.4925591929179485
+m5,neon,softmax,Sleef_exp2f4_u35advsimd_log2e,sleef,u35,1.4590190769326121
+m5,neon,softmax,Sleef_expf4_u10advsimd,sleef,u10,1.3749118082172749
+m5,neon,softmax,hwy::Exp,highway,accurate,1.2786579902319333
+m5,neon,softmax,hwy::FastExp,highway,fast,1.3468037988806072
+m5,neon,entropy,scalar log2f,libm,reference,1.0
+m5,neon,entropy,daie_log2,daie,safe,1.7285218459671179
+m5,neon,entropy,daie_log2_unsafe,daie,unsafe,1.8548370021501979
+m5,neon,entropy,Sleef_log2f4_u35advsimd,sleef,u35,2.0556743253886394
+m5,neon,entropy,Sleef_log2f4_u10advsimd,sleef,u10,1.5310039160062054
+m5,neon,entropy,hwy::Log2,highway,accurate,2.1484427745938843
+m5,neon,entropy,hwy::FastLog2,highway,fast,2.405027892832969
+stellar,avx512,softmax,scalar expf,libm,reference,1.0
+stellar,avx512,softmax,daie_exp,daie,safe,1.7831223804008896
+stellar,avx512,softmax,daie_exp_unsafe,daie,unsafe,1.785982264565986
+stellar,avx512,softmax,Sleef_exp2f16_u35avx512f_log2e,sleef,u35,1.7185349448626848
+stellar,avx512,softmax,Sleef_expf16_u10avx512f,sleef,u10,1.663499698273913
+stellar,avx512,softmax,hwy::Exp,highway,accurate,1.6245522850569705
+stellar,avx512,softmax,hwy::FastExp,highway,fast,1.7171713166675378
+stellar,avx512,entropy,scalar log2f,libm,reference,1.0
+stellar,avx512,entropy,daie_log2,daie,safe,2.0232674706042344
+stellar,avx512,entropy,daie_log2_unsafe,daie,unsafe,2.172728518231705
+stellar,avx512,entropy,Sleef_log2f16_u35avx512f,sleef,u35,2.111138133192251
+stellar,avx512,entropy,Sleef_log2f16_u10avx512f,sleef,u10,1.7558606528731049
+stellar,avx512,entropy,hwy::Log2,highway,accurate,1.6575168340294277
+stellar,avx512,entropy,hwy::FastLog2,highway,fast,1.998904783572172
+porthos,aie,softmax,softmax_daie_bf16,daie,safe,1.528902839886074
+porthos,aie,entropy,entropy_daie_bf16,daie,safe,1.8153309622368945

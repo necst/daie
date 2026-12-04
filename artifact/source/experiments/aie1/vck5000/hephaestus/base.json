@@ -1,0 +1,15 @@
+{
+  "Makefile": "Makefile",
+  "common/common.h": "common/common.h",
+  "common/constants.h": "common/constants.h",
+  "data_movers/Makefile": "data_movers/Makefile",
+  "data_movers/entropy.h": "data_movers/entropy.h",
+  "data_movers/histogram.h": "data_movers/histogram.h",
+  "data_movers/mutual_info.hpp": "data_movers/mutual_info.hpp",
+  "data_movers/mutual_information_master.cpp": "data_movers/mutual_information_master.cpp",
+  "data_movers/utils.hpp": "data_movers/utils.hpp",
+  "hw/Makefile": "hw/Makefile",
+  "hw/xclbin_overlay.cfg": "hw/xclbin_overlay.cfg",
+  "sw/Makefile": "sw/Makefile",
+  "sw/host_code.cpp": "sw/host_code.cpp"
+}

@@ -1,0 +1,51 @@
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,scalar log2f,libm,reference,4294967296,1073741824,10.304093,104205370.041,416821480.163,0xee398fba
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,daie_log2,daie,safe,4294967296,1073741824,9.019682,119044310.431,476177241.725,0x6f92c147
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,daie_log2_unsafe,daie,unsafe,4294967296,1073741824,6.552579,163865528.977,655462115.909,0xd9a7d100
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,daie_log2_sleef_root_deg4,daie,sleef-root-deg4,4294967296,1073741824,8.679715,123707036.925,494828147.698,0x38a31ea1
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,Sleef_log2f4_u35advsimd,sleef,u35,4294967296,1073741824,7.411459,144875904.191,579503616.764,0x28cea591
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,Sleef_log2f4_u10advsimd,sleef,u10,4294967296,1073741824,9.959703,107808618.791,431234475.165,0x8c032188
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,hwy::Log2,highway,accurate,4294967296,1073741824,7.566944,141899004.935,567596019.741,0x7be53ff8
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,hwy::FastLog2,highway,fast,4294967296,1073741824,7.651866,140324180.272,561296721.087,0xd600180b
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log2,vvlog2f,accelerate,vforce,4294967296,1073741824,7.805298,137565769.302,550263077.207,0x3732f1d8
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,scalar logf,libm,reference,4294967296,1073741824,10.541496,101858580.983,407434323.933,0xb63fa8a0
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,daie_ln,daie,safe,4294967296,1073741824,9.202597,116678131.619,466712526.475,0xe5d726ee
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,Sleef_logf4_u35advsimd,sleef,u35,4294967296,1073741824,7.608398,141125874.856,564503499.423,0xf6f5e0e1
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,Sleef_logf4_u10advsimd,sleef,u10,4294967296,1073741824,9.664504,111101596.523,444406386.091,0xd8551935
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,hwy::Log,highway,accurate,4294967296,1073741824,7.453189,144064751.880,576259007.520,0xdad56fc9
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,hwy::FastLog,highway,fast,4294967296,1073741824,7.739285,138739150.193,554956600.771,0x2b315b49
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log,vvlogf,accelerate,vforce,4294967296,1073741824,7.427213,144568605.209,578274420.836,0x9c165caf
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,scalar log10f,libm,reference,4294967296,1073741824,10.473518,102519690.519,410078762.074,0xc8c0ff6b
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,daie_log10,daie,safe,4294967296,1073741824,9.252509,116048719.758,464194879.032,0x13aa9bf6
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,Sleef_log10f4_u10advsimd,sleef,u10,4294967296,1073741824,9.963741,107764927.250,431059708.999,0x98ea0a51
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,hwy::Log10,highway,accurate,4294967296,1073741824,7.724851,138998386.377,555993545.507,0x99ffdf31
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,hwy::FastLog10,highway,fast,4294967296,1073741824,7.787471,137880683.472,551522733.889,0x3e92901c
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,log10,vvlog10f,accelerate,vforce,4294967296,1073741824,7.583519,141588861.846,566355447.385,0x95c96a3a
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,scalar exp2f,libm,reference,4294967296,1073741824,9.700025,110694748.106,442778992.425,0x0014bef4
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,daie_exp2,daie,safe,4294967296,1073741824,8.653517,124081552.506,496326210.025,0x9a532d9a
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,daie_exp2_unsafe,daie,unsafe,4294967296,1073741824,6.479062,165724887.954,662899551.818,0xd484d9e4
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u35advsimd,sleef,u35,4294967296,1073741824,6.833107,157138154.576,628552618.304,0x6a0c5017
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,Sleef_exp2f4_u10advsimd,sleef,u10,4294967296,1073741824,6.769177,158622211.238,634488844.951,0x6a0c5017
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,hwy::Exp2,highway,accurate,4294967296,1073741824,7.226663,148580586.088,594322344.352,0xed1b7ae1
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,hwy::FastExp2,highway,fast,4294967296,1073741824,7.125736,150685041.377,602740165.507,0x2da88fe5
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp2,vvexp2f,accelerate,vforce,4294967296,1073741824,6.208769,172939567.248,691758268.990,0x22cc820e
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,scalar expf,libm,reference,4294967296,1073741824,9.466763,113422277.921,453689111.685,0x92ee8586
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,daie_exp,daie,safe,4294967296,1073741824,7.838289,136986761.269,547947045.076,0x03333d25
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,daie_exp_unsafe,daie,unsafe,4294967296,1073741824,6.416592,167338335.366,669353341.462,0x1c400184
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,Sleef_expf4_u10advsimd,sleef,u10,4294967296,1073741824,7.309560,146895548.296,587582193.183,0xc0977885
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,hwy::Exp,highway,accurate,4294967296,1073741824,7.481653,143516656.546,574066626.185,0x0b9c00b8
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,hwy::FastExp,highway,fast,4294967296,1073741824,7.241183,148282652.710,593130610.841,0x54dc3318
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp,vvexpf,accelerate,vforce,4294967296,1073741824,6.358199,168875152.225,675500608.899,0xcb82f7e4
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,scalar 10^x,libm,reference,4294967296,1073741824,9.548143,112455565.862,449822263.450,0x9a532d9a
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,daie_exp10,daie,safe,4294967296,1073741824,7.884140,136190101.140,544760404.559,0xfbb79d3b
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,Sleef_exp10f4_u35advsimd,sleef,u35,4294967296,1073741824,7.135128,150486694.002,601946776.007,0x593c0cde
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,Sleef_exp10f4_u10advsimd,sleef,u10,4294967296,1073741824,7.940517,135223162.925,540892651.700,0x35f011c7
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,hwy::Exp2(x*log2(10)),highway,composed-accurate,4294967296,1073741824,7.352445,146038742.758,584154971.033,0x190e9a3f
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,exp10,hwy::FastExp2(x*log2(10)),highway,composed-fast,4294967296,1073741824,7.138712,150411141.954,601644567.816,0xf3a079b8
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,scalar 1.0f/x,libm,reference,4294967296,1073741824,5.784184,185634105.692,742536422.769,0xa18b3600
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,daie_inv,daie,safe,4294967296,1073741824,9.829001,109242213.324,436968853.294,0x8a336d82
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,daie_inv_unsafe,daie,unsafe,4294967296,1073741824,6.971481,154019185.307,616076741.226,0x1cd07461
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,vdivq_f32(1/x),native,div,4294967296,1073741824,5.720816,187690326.695,750761306.779,0xa18b3600
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,hwy::Div(1/x),highway,accurate,4294967296,1073741824,6.471833,165910001.695,663640006.780,0xa18b3600
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,hwy::ApproximateReciprocal+NR,highway,fast,4294967296,1073741824,6.642632,161644032.667,646576130.666,0xbe2878b9
+m5-seven-function-exhaustive,neon,fp32,4,accuracy,inv,vvrecf,accelerate,vforce,4294967296,1073741824,5.386930,199323515.249,797294060.996,0x48188d9f

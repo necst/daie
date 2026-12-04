@@ -1,28 +1,18 @@
 # DAIE
 
-DAIE contains SIMD approximations for `inv`, `exp2`, `exp`, and `log2`, and downstream
+DAIE contains SIMD approximations for `inv`, `exp2`, `exp`, `log2`, and downstream
 softmax / entropy workloads across CPU and AIE-oriented implementations.
 
-## Repository Layout
+To rebuild the paper experiments or replay archived measurements, start with
+[AE.md](artifact/AE.md) and the [paper appendix](artifact/ae.tex). The
+[artifact README](artifact/README.md) provides a quick start for the CPU tables.
 
-- `library/` — the per-architecture implementations: `NEON_fp32`, `NEON_bf16`,
-  `AVX512_fp32`, `AVX512_bf16` (placeholder), `AIE_fp32`, `AIEML_bf16`, plus the
-  shared `highway_wrap.cc`/`highway_wrap.h` comparison wrapper.
-- `test/` — the CPU accuracy/throughput and softmax/entropy test harnesses
-  (`accuracy_test.c`, `entropy_test.c`, `softmax_test.c`) and the driver scripts
-  (`test_cpu.sh`, `test_softmax_entropy.sh`) described below.
-- `use_case/` — VOTED, the AI-Engine/FPGA toolkit used to deploy DAIE's kernels
-  as a real accelerator on Versal hardware. See [`use_case/README.md`](use_case/README.md).
-- `Polynomials/` — the polynomial-fitting tools used to derive the approximation
-  coefficients. See [`Polynomials/README.md`](Polynomials/README.md).
-- `results/` — accumulated accuracy/throughput CSVs, plots, and notebooks from
-  past test runs.
-
-This README focuses on how to build and run the test harnesses in `test/`.
+This README covers the repository's CPU test harnesses. The original VOTED
+example has its own [build guide](use_case/README.md).
 
 ## Requirements
 
-Run the scripts from the repository root.
+Use the scripts from the repository root.
 
 ```sh
 cd /path/to/DAIE
@@ -32,7 +22,7 @@ Compilers default to `gcc` / `g++`, except a few older helper scripts that use
 `clang`. Override them when needed:
 
 ```sh
-CC=clang CXX=clang++ ./test/test_cpu.sh arm fp32
+CC=clang CXX=clang++ ./test_cpu.sh arm fp32
 ```
 
 Optional libraries:
@@ -54,21 +44,23 @@ script prints a warning.
 
 ## CPU Accuracy And Throughput
 
-Use `test/test_cpu.sh` for `inv`, `exp2`, `exp`, and `log2` sweeps.
+Use `test_cpu.sh` for `log2`, `log`, `log10`, `exp2`, `exp`, `exp10`, and
+`inv` sweeps.
 
 ```sh
-./test/test_cpu.sh <arm|avx512> [fp32|bf16] [--machine NAME] \
+./test_cpu.sh <arm|avx512> [fp32|bf16] [--machine NAME] \
   [--csv PATH] [--error-by-area PATH] [--throughput PATH] \
-  [--function inv|exp2|exp|log2] [--sample-count N] [--abs-max X]
+  [--function log2|log|log10|exp2|exp|exp10|inv] \
+  [--sample-count N] [--abs-max X]
 ```
 
 Supported targets:
 
-- `arm fp32`: `library/NEON_fp32`
-- `arm bf16`: `library/NEON_bf16`
-- `avx512 fp32`: `library/AVX512_fp32`
-- `avx512 bf16`: currently recognized, but `library/AVX512_bf16` is a
-  placeholder and will fail until `DAIE.h` / `DAIE.c` are added there.
+- `arm fp32`: `NEON_fp32`
+- `arm bf16`: `NEON_bf16`
+- `avx512 fp32`: `AVX512_fp32`
+- `avx512 bf16`: currently recognized, but `AVX512_bf16` is a placeholder and
+  will fail until `DAIE.h` / `DAIE.c` are added there.
 
 What it does:
 
@@ -91,9 +83,14 @@ The reciprocal section includes:
 - Google Highway reciprocal candidates when available:
   `hwy::Div(1/x)` and `hwy::ApproximateReciprocal+NR`.
 
-On Apple silicon, fp32 runs also include Accelerate/vForce's `vvrecf`,
-`vvexp2f`, `vvexpf`, and `vvlog2f`. No package installation is necessary. If
-the compiler tools are missing, install Apple's Command Line Tools once:
+For fp32, installed SLEEF and Highway implementations are registered for every
+function they provide. Highway does not expose an `Exp10` primitive, so that
+row is explicitly labeled as the composition `Exp2(x*log2(10))`; SLEEF does
+not expose a reciprocal primitive. On Apple silicon, runs also include the
+corresponding Accelerate/vForce functions where available (`vvrecf`,
+`vvexp2f`, `vvexpf`, `vvlog2f`, `vvlogf`, and `vvlog10f`). No package
+installation is necessary. If the compiler tools are missing, install Apple's
+Command Line Tools once:
 
 ```sh
 xcode-select --install
@@ -103,12 +100,12 @@ Examples:
 
 ```sh
 # Full ARM fp32 sweep, appending to the default results CSVs.
-./test/test_cpu.sh arm fp32 --machine "$(hostname -s)"
+./test_cpu.sh arm fp32 --machine "$(hostname -s)"
 
 # Representative Apple-silicon experiment over one million uniformly spaced
 # fp32 bit patterns, written to scratch CSVs.
 scratch_dir="$(mktemp -d /tmp/daie-accelerate.XXXXXX)"
-./test/test_cpu.sh arm fp32 \
+./test_cpu.sh arm fp32 \
   --machine "$(hostname -s)-arm-sample" \
   --sample-count 1048576 \
   --csv "${scratch_dir}/accuracy.csv" \
@@ -116,13 +113,13 @@ scratch_dir="$(mktemp -d /tmp/daie-accelerate.XXXXXX)"
   --throughput "${scratch_dir}/throughput.csv"
 
 # Full ARM bf16 sweep.
-./test/test_cpu.sh arm bf16 --machine "$(hostname -s)"
+./test_cpu.sh arm bf16 --machine "$(hostname -s)"
 
 # Full AVX-512 fp32 sweep.
-./test/test_cpu.sh avx512 fp32 --machine stellar
+./test_cpu.sh avx512 fp32 --machine stellar
 
 # Full run into temporary files. This avoids touching checked-in results.
-./test/test_cpu.sh arm fp32 \
+./test_cpu.sh arm fp32 \
   --machine smoke \
   --csv /tmp/daie_accuracy_smoke.csv \
   --throughput /tmp/daie_throughput_smoke.csv
@@ -130,10 +127,10 @@ scratch_dir="$(mktemp -d /tmp/daie-accelerate.XXXXXX)"
 
 ## Softmax And Entropy
 
-Use `test/test_softmax_entropy.sh` for application-level workloads.
+Use `test_softmax_entropy.sh` for application-level workloads.
 
 ```sh
-./test/test_softmax_entropy.sh <arm|avx512> [fp32|bf16] [softmax|entropy|both] \
+./test_softmax_entropy.sh <arm|avx512> [fp32|bf16] [softmax|entropy|both] \
   [--csv PATH] [--machine NAME] [--size N] [--trials N] [--seed S] \
   [--lo X] [--hi X] [--max-count N]
 ```
@@ -166,21 +163,21 @@ Examples:
 
 ```sh
 # Paper-scale fp32 softmax + entropy on ARM.
-./test/test_softmax_entropy.sh arm fp32 both \
+./test_softmax_entropy.sh arm fp32 both \
   --machine "$(hostname -s)" \
   --size 1048576 \
   --trials 200 \
   --seed 0x0000002a
 
 # Only entropy, ARM bf16.
-./test/test_softmax_entropy.sh arm bf16 entropy \
+./test_softmax_entropy.sh arm bf16 entropy \
   --machine "$(hostname -s)" \
   --size 1048576 \
   --trials 200 \
   --seed 0x0000002a
 
 # Small smoke run into a temporary CSV.
-./test/test_softmax_entropy.sh arm fp32 both \
+./test_softmax_entropy.sh arm fp32 both \
   --machine smoke \
   --size 64 \
   --trials 2 \
@@ -189,6 +186,13 @@ Examples:
 ```
 
 ## Result Files
+
+For current VCK5000 mutual-information application comparisons, use the
+[reproducible sparse/dense dataset](results/vck5000_sparse_dense/README.md).
+Its default comparison CSVs exclude the HEPHAESTUS URAM v2 design because
+its output is incorrect. Superseded VCK5000 application measurements,
+figures and analysis scripts are preserved under
+[results/legacy/vck5000](results/legacy/vck5000/).
 
 The main scripts append rows; they do not replace old data.
 
@@ -201,11 +205,3 @@ The main scripts append rows; they do not replace old data.
 
 For one-off checks, pass `--csv` / `--throughput` paths under `/tmp` or another
 scratch directory.
-
-## Accelerator Deployment
-
-`use_case/` packages DAIE's kernels as an actual accelerator built with VOTED, a
-toolkit for AI-Engine/FPGA development on Xilinx/AMD Versal systems: AI Engine
-kernel code, the PL (FPGA) component, linking configuration, and host software
-to run on hardware or in emulation. See [`use_case/README.md`](use_case/README.md)
-for the full build and run instructions.

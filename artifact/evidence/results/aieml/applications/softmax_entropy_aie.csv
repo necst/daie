@@ -1,0 +1,4 @@
+machine,isa,precision,vector_lanes,workload,vector_size,trials,seed,implementation,library,variant,seconds,throughput_elements_per_s,element_pairs,exact_bit_matches,finite_pairs,mean_abs_err,max_abs_err,mean_rel_err,max_rel_err,mean_ulp,max_ulp,max_sum_diff,checksum
+porthos,aie,bf16,16,softmax,4096,1024,0x0000002a,lut_softmax_bf16,aie_runtime,lut,0.009907,423382660.598,4194304,19,4194304,1.515236e-06,2.700929e-05,6.471196e-03,2.263057e-02,77726.482670,313526,9.513900e-03,2.035597e+04
+porthos,aie,bf16,32,softmax,4096,1024,0x0000002a,softmax_daie_bf16,daie,daie,0.006755,620904652.100,4194304,0,4194304,3.801994e-06,5.947542e-05,1.773588e-02,4.682745e-02,217294.178333,761349,2.102091e-02,2.016124e+04
+porthos,aie,bf16,32,softmax,4096,1024,0x0000002a,softmax_daie_bf16_streaming,daie,streaming,0.006569,638480161.252,4194304,0,4194304,3.801994e-06,5.947542e-05,1.773588e-02,4.682745e-02,217294.178333,761349,2.102091e-02,2.016124e+04

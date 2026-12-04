@@ -1,0 +1,10 @@
+preset,xclbin_sha256,report,source_project
+bram,20939598ffaf4e79dc85bdb92b0ad321e3ed8b6b0f1ae3e86c97d5bb0efd72a7,bram.rpt,Hephaestus-32-32-BRAM
+uram,395545812531372a2ac8f1ca01fe4e4b0c5f67d5e8158585b439ca060b175145,uram.rpt,Hephaestus-32-32-URAM
+uram_v2,bf69a34cf9172b98194228f06f28f3a97779d330a3d2ac80a9d87f34e8c8531a,uram_v2.rpt,Hephaestus-32-32-URAM_v2
+scalar_1plus1,eb45eceea1ce13ddf6988cbe3c1dee0e11ef42a126eec4596b134cbf8981b7a9,scalar_1plus1.rpt,Hpps24-fpga2aie-1+1-scalar
+scalar-libm,855107ed2f49d65b215619630d05e40400e57e465ead5ffcc2a93b6d1ea0ebc8,scalar-libm.rpt,Hpps24-fpga2aie-1+1-scalar-libm
+1+8,6f1674b820fe8d8707d8f7bac8d3b3b332e113d79e8700b496c5ed95d637cc66,1+8.rpt,Hpps24-fpga2aie-1+8
+1+16,a763958e788d9c55410fa0db48bd88a747c869d15d05db667a36f156bc2c8bd0,1+16.rpt,Hpps24-fpga2aie-1+16
+1+32-8-4,18fe97428e1a33ea135882ee5a76e4da99445949496709d45f1eae3c1cdd4908,1+32-8-4.rpt,Hpps24-fpga2aie-1+32-8-4
+1+32-16-2,6e485adc463a9be39c02a9778d438afe30ded0e974df6eb29c25472001debcb5,1+32-16-2.rpt,Hpps24-fpga2aie-1+32-16-2

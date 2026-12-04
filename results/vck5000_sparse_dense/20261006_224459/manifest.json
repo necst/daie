@@ -1,0 +1,90 @@
+{
+  "root": "/pub/scratch/gsorrentino/DAIE",
+  "output": "/pub/scratch/gsorrentino/DAIE/reruns/sparse_dense_20261006_224459",
+  "device": 2,
+  "seed": 42,
+  "repetitions": 100,
+  "warmups": 5,
+  "sizes": [
+    512,
+    1024,
+    2048,
+    4096
+  ],
+  "generator": "xorshift32-low8-v1",
+  "sparsity_definition": "sparse: identical images; dense: independent pseudorandom images",
+  "variants": [
+    {
+      "label": "1+1",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+1/overlay_hw.xclbin",
+      "sha256": "a7fa4d89b8dd69f61e9c96d42d4a09553350bf893df3c1fe88e79ac1f7f2d96a"
+    },
+    {
+      "label": "1+16",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+16/overlay_hw.xclbin",
+      "sha256": "a763958e788d9c55410fa0db48bd88a747c869d15d05db667a36f156bc2c8bd0"
+    },
+    {
+      "label": "1+1scalarmath",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+1scalarmath/overlay_hw.xclbin",
+      "sha256": "855107ed2f49d65b215619630d05e40400e57e465ead5ffcc2a93b6d1ea0ebc8"
+    },
+    {
+      "label": "1+32-16-2",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+32-16-2/overlay_hw.xclbin",
+      "sha256": "6e485adc463a9be39c02a9778d438afe30ded0e974df6eb29c25472001debcb5"
+    },
+    {
+      "label": "1+32-32-1",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+32-32-1/overlay_hw.xclbin",
+      "sha256": "95b9fdd5e87d060bd971a32fdfb9c4cb67024dbbcf0d3fd668c470ccb1935cc4"
+    },
+    {
+      "label": "1+32-8-4",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+32-8-4/overlay_hw.xclbin",
+      "sha256": "18fe97428e1a33ea135882ee5a76e4da99445949496709d45f1eae3c1cdd4908"
+    },
+    {
+      "label": "1+8",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/xclbins/1+8/overlay_hw.xclbin",
+      "sha256": "6f1674b820fe8d8707d8f7bac8d3b3b332e113d79e8700b496c5ed95d637cc66"
+    },
+    {
+      "label": "HEPHAESTUS-bram",
+      "family": "bram",
+      "image": "/pub/scratch/gsorrentino/DAIE/ablation/fix_single/hephaestus_ablation_runtime/variants/bram/overlay_hw.xclbin",
+      "sha256": "20939598ffaf4e79dc85bdb92b0ad321e3ed8b6b0f1ae3e86c97d5bb0efd72a7"
+    },
+    {
+      "label": "HEPHAESTUS-uram",
+      "family": "uram",
+      "image": "/pub/scratch/gsorrentino/DAIE/ablation/fix_single/hephaestus_ablation_runtime/variants/uram/overlay_hw.xclbin",
+      "sha256": "395545812531372a2ac8f1ca01fe4e4b0c5f67d5e8158585b439ca060b175145"
+    },
+    {
+      "label": "HEPHAESTUS-uram_v2",
+      "family": "uram_v2",
+      "image": "/pub/scratch/gsorrentino/DAIE/ablation/fix_single/hephaestus_ablation_runtime/variants/uram_v2/overlay_hw.xclbin",
+      "sha256": "bf69a34cf9172b98194228f06f28f3a97779d330a3d2ac80a9d87f34e8c8531a"
+    },
+    {
+      "label": "1+8-B",
+      "family": "hybrid",
+      "image": "/pub/scratch/gsorrentino/DAIE/reruns/sparse_dense_20261006_224459/archived_1plus8-B.xclbin",
+      "sha256": "4adaa13eddd1bad092abd888c7a85fe8253be25fe94e0e5203576219fd8c0ef8"
+    }
+  ],
+  "hosts": {
+    "bram": "d35c015dceb0cc73e93a50709b1e56bf2dbd6695e3b0024e8c5f3b86d9f463fc",
+    "hybrid": "fb9ff973d2ad6793bf3341b9e7b05f5c5bbdc30e1eb1b1343e276afed76316b2",
+    "uram": "a3ddea1e96d501b91db0934d87df6f0e63607eb84cd290796fc235d0185c50e2",
+    "uram_v2": "db7eccf1e771d8ac5cf1ff8d3f5682665b173c2d147cbcec4e989ae47314da46"
+  }
+}

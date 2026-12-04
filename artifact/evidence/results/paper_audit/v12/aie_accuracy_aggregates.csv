@@ -1,0 +1,17 @@
+source,implementation,domain,total_values,finite_pairs,mean_ulp,max_ulp,class_mismatches
+exp2_hw_accuracy_results.csv,exp2_aie2_bf16,all-inputs,4294967296,2247884801,0.008211339049634865,1,1703935
+exp2_hw_accuracy_results.csv,exp2_aie2_bf16,non-subnormal-inputs,4278190082,2231107587,0.008273085687611889,1,1703935
+exp_10_exp10_hw.csv,exp10_aie2_bf16,all-inputs,4294967296,2217859251,0.00861213551917141,1,1893918
+exp_10_exp10_hw.csv,exp10_aie2_bf16,non-subnormal-inputs,4278190082,2201082037,0.00867777943347052,1,1893918
+exp_e_exp_hw.csv,exp_aie2_bf16,all-inputs,4294967296,2237668968,0.008697105648037927,1,2180453
+exp_e_exp_hw.csv,exp_aie2_bf16,non-subnormal-inputs,4278190082,2220891754,0.008762805924683531,1,2180453
+invtest_2_inv_hw.csv,aie::inv,all-inputs,4294967296,4227858434,0.116522,1,46137340
+invtest_2_inv_hw.csv,aie::inv,non-subnormal-inputs,4278190082,4227858434,0.116522,1,33554430
+invtest_inv_hw.csv,inv_aie2_bf16,all-inputs,4294967296,4227858434,0.317674,1,48234492
+invtest_inv_hw.csv,inv_aie2_bf16,non-subnormal-inputs,4278190082,4227858434,0.317674,1,33554430
+log_10_log10_hw.csv,log10_aie2_bf16,all-inputs,4294967296,2139095038,6981.233815451336,1893918,0
+log_10_log10_hw.csv,log10_aie2_bf16,non-subnormal-inputs,4278190082,2130706431,0.5689958199146553,5,0
+log_e_log_hw.csv,ln_aie2_bf16,all-inputs,4294967296,2139095038,8037.037443195584,2180452,0
+log_e_log_hw.csv,ln_aie2_bf16,non-subnormal-inputs,4278190082,2130706431,0.2529947209064532,3,0
+logtest_log2_hw.csv,log2_aie2_bf16,all-inputs,4294967296,2139095038,6033.247305086583,1703936,0
+logtest_log2_hw.csv,log2_aie2_bf16,non-subnormal-inputs,4278190082,2130706431,0.007737362079358647,4,0

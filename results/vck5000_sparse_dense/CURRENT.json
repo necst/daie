@@ -1,0 +1,30 @@
+{
+  "dataset": "20261006_224459",
+  "summary": "20261006_224459/valid_summary.csv",
+  "repetitions": "20261006_224459/valid_repetitions.csv",
+  "complete_summary": "20261006_224459/summary.csv",
+  "complete_repetitions": "20261006_224459/all_repetitions.csv",
+  "raw": "20261006_224459/raw",
+  "seed": 42,
+  "generator": "xorshift32-low8-v1",
+  "warmups": 5,
+  "repetitions_per_test": 100,
+  "valid_variants": [
+    "1+1",
+    "1+16",
+    "1+1scalarmath",
+    "1+32-16-2",
+    "1+32-8-4",
+    "1+8",
+    "HEPHAESTUS-bram",
+    "HEPHAESTUS-uram"
+  ],
+  "excluded": {
+    "HEPHAESTUS_uram_v2": "MI output error approximately +7 bits",
+    "unavailable": [
+      "1+32-32-1",
+      "1+8-B"
+    ]
+  },
+  "legacy": "../legacy/vck5000"
+}

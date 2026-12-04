@@ -1,0 +1,312 @@
+{
+  "daie-inv": {
+    "family": "accuracy",
+    "project": "invtest",
+    "image": "hw_accuracy_bundle/invtest/sw/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "inv",
+      "DAIE_ACCURACY_EVAL_COUNT": 16777216
+    },
+    "overrides": {}
+  },
+  "vendor-inv": {
+    "family": "accuracy",
+    "project": "invtest_2",
+    "image": "hw_accuracy_bundle/invtest_2/sw/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "inv",
+      "DAIE_ACCURACY_EVAL_COUNT": 16777216
+    },
+    "overrides": {
+      "aie/Makefile": "aie/vendor-inv-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/vendor-inv-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "daie-log2": {
+    "family": "accuracy",
+    "project": "logtest",
+    "image": "hw_accuracy_bundle/logtest/sw/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "log2",
+      "DAIE_ACCURACY_EVAL_COUNT": 16777216
+    },
+    "overrides": {
+      "Makefile": "daie-log2-Makefile"
+    }
+  },
+  "daie-exp2": {
+    "family": "accuracy",
+    "project": "exptest",
+    "image": "hw_accuracy_bundle/exptest/sw/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "exp2",
+      "DAIE_ACCURACY_EVAL_COUNT": 16777216
+    },
+    "overrides": {
+      "Makefile": "daie-exp2-Makefile",
+      "aie/Makefile": "aie/daie-exp2-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/daie-exp2-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "daie-log": {
+    "family": "accuracy",
+    "project": "logtest_e",
+    "image": "daie_accuracy_sweeps_runtime/variants/log_e/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "log",
+      "DAIE_ACCURACY_EVAL_COUNT": 1048576
+    },
+    "overrides": {
+      "Makefile": "daie-log-Makefile",
+      "aie/Makefile": "aie/daie-log-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/daie-log-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "daie-log10": {
+    "family": "accuracy",
+    "project": "logtest_10",
+    "image": "daie_accuracy_sweeps_runtime/variants/log_10/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "log10",
+      "DAIE_ACCURACY_EVAL_COUNT": 1048576
+    },
+    "overrides": {
+      "Makefile": "daie-log10-Makefile",
+      "aie/Makefile": "aie/daie-log10-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/daie-log10-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "daie-exp": {
+    "family": "accuracy",
+    "project": "exptest_e",
+    "image": "daie_accuracy_sweeps_runtime/variants/exp_e/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "exp",
+      "DAIE_ACCURACY_EVAL_COUNT": 1048576
+    },
+    "overrides": {
+      "Makefile": "daie-exp-Makefile",
+      "aie/Makefile": "aie/daie-exp-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/daie-exp-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "daie-exp10": {
+    "family": "accuracy",
+    "project": "exptest_10",
+    "image": "daie_accuracy_sweeps_runtime/variants/exp_10/overlay_hw.xclbin",
+    "settings": {
+      "DAIE_ACCURACY_EVAL_FUNC": "exp10",
+      "DAIE_ACCURACY_EVAL_COUNT": 1048576
+    },
+    "overrides": {
+      "Makefile": "daie-exp10-Makefile",
+      "aie/Makefile": "aie/daie-exp10-Makefile",
+      "aie/src/accuracy_evaluation_kernels.cpp": "aie/src/daie-exp10-accuracy_evaluation_kernels.cpp"
+    }
+  },
+  "1+1": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+1",
+    "image": "xclbins/1+1/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {}
+  },
+  "1+8": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+8",
+    "image": "xclbins/1+8/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-entropy_vect.cpp",
+      "common/constants.h": "common/1+8-constants.h",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+8-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+8-mutual_information_master.cpp",
+      "hw/xclbin_overlay.cfg": "hw/1+8-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+8-host_code.cpp"
+    }
+  },
+  "1+8-B": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+8-BRAM",
+    "image": "xclbins/1+8-B/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-B-entropy_vect.cpp",
+      "common/constants.h": "common/1+8-constants.h",
+      "data_movers/mutualInfo/histogram.h": "data_movers/mutualInfo/1+8-B-histogram.h",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+8-B-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+8-mutual_information_master.cpp",
+      "hw/xclbin_overlay.cfg": "hw/1+8-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+8-host_code.cpp"
+    }
+  },
+  "1+16": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+16",
+    "image": "xclbins/1+16/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-entropy_vect.cpp",
+      "aie/src/graph.h": "aie/src/1+16-graph.h",
+      "common/constants.h": "common/1+16-constants.h",
+      "data_movers/Makefile": "data_movers/1+16-Makefile",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+16-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+16-mutual_information_master.cpp",
+      "hw/Makefile": "hw/1+16-Makefile",
+      "hw/xclbin_overlay.cfg": "hw/1+16-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+8-host_code.cpp"
+    }
+  },
+  "1+32-16-2": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+32-16-2",
+    "image": "xclbins/1+32-16-2/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-entropy_vect.cpp",
+      "aie/src/graph.h": "aie/src/1+32-16-2-graph.h",
+      "common/constants.h": "common/1+32-16-2-constants.h",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+8-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+32-16-2-mutual_information_master.cpp",
+      "hw/Makefile": "hw/1+32-16-2-Makefile",
+      "hw/xclbin_overlay.cfg": "hw/1+32-16-2-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+8-host_code.cpp"
+    }
+  },
+  "1+32-32-1": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+32-32-1",
+    "image": "xclbins/1+32-32-1/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-entropy_vect.cpp",
+      "aie/src/graph.h": "aie/src/1+32-32-1-graph.h",
+      "common/constants.h": "common/1+32-32-1-constants.h",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+8-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+32-16-2-mutual_information_master.cpp",
+      "data_movers/sink_from_aie.cpp": "data_movers/1+32-32-1-sink_from_aie.cpp",
+      "hw/Makefile": "hw/1+32-32-1-Makefile",
+      "hw/xclbin_overlay.cfg": "hw/1+32-32-1-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+32-32-1-host_code.cpp"
+    }
+  },
+  "1+32-8-4": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+32-8-4",
+    "image": "xclbins/1+32-8-4/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/1+8-entropy_vect.cpp",
+      "aie/src/graph.h": "aie/src/1+32-8-4-graph.h",
+      "common/constants.h": "common/1+32-8-4-constants.h",
+      "data_movers/mutualInfo/mutual_info.hpp": "data_movers/mutualInfo/1+8-mutual_info.hpp",
+      "data_movers/mutual_information_master.cpp": "data_movers/1+32-16-2-mutual_information_master.cpp",
+      "hw/Makefile": "hw/1+32-16-2-Makefile",
+      "hw/xclbin_overlay.cfg": "hw/1+32-16-2-xclbin_overlay.cfg",
+      "sw/host_code.cpp": "sw/1+8-host_code.cpp"
+    }
+  },
+  "scalar_1plus1": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+1-scalar",
+    "image": "hephaestus_ablation_runtime/variants/scalar_1plus1/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/graph.h": "aie/src/scalar_1plus1-graph.h",
+      "sw/host_code.cpp": "sw/scalar_1plus1-host_code.cpp"
+    }
+  },
+  "scalar-libm": {
+    "family": "hybrid",
+    "project": "Hpps24-fpga2aie-1+1-scalar-libm",
+    "image": "Hpps24-fpga2aie-1+1-scalar-libm/hw/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "aie/src/entropy_vect.cpp": "aie/src/scalar-libm-entropy_vect.cpp",
+      "aie/src/graph.h": "aie/src/scalar_1plus1-graph.h",
+      "aie/src/mutual_entropy_kernels.h": "aie/src/scalar-libm-mutual_entropy_kernels.h",
+      "common/constants.h": "common/scalar-libm-constants.h",
+      "data_movers/mutualInfo/entropy.h": "data_movers/mutualInfo/scalar-libm-entropy.h",
+      "data_movers/mutualInfo/histogram.h": "data_movers/mutualInfo/scalar-libm-histogram.h",
+      "hw/Makefile": "hw/scalar-libm-Makefile",
+      "hw/xclbin_overlay.cfg": "hw/scalar-libm-xclbin_overlay.cfg",
+      "sw/Makefile": "sw/scalar-libm-Makefile",
+      "sw/host_code.cpp": "sw/scalar_1plus1-host_code.cpp"
+    }
+  },
+  "bram": {
+    "family": "hephaestus",
+    "project": "Hephaestus-32-32-BRAM",
+    "image": "hephaestus_ablation_runtime/variants/bram/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {}
+  },
+  "uram": {
+    "family": "hephaestus",
+    "project": "Hephaestus-32-32-URAM",
+    "image": "hephaestus_ablation_runtime/variants/uram/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "data_movers/histogram.h": "data_movers/uram-histogram.h",
+      "data_movers/mutual_info.hpp": "data_movers/uram-mutual_info.hpp"
+    }
+  },
+  "uram_v2": {
+    "family": "hephaestus",
+    "project": "Hephaestus-32-32-URAM_v2",
+    "image": "hephaestus_ablation_runtime/variants/uram_v2/overlay_hw.xclbin",
+    "settings": {},
+    "overrides": {
+      "data_movers/histogram.h": "data_movers/uram-histogram.h",
+      "data_movers/mutual_info.hpp": "data_movers/uram_v2-mutual_info.hpp"
+    }
+  },
+  "scalar-log": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/log/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  },
+  "scalar-log2": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/log2/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  },
+  "scalar-log10": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/log10/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  },
+  "scalar-exp": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/exp/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  },
+  "scalar-exp2": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/exp2/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  },
+  "scalar-exp10": {
+    "family": "scalar",
+    "project": "scalar_accuracy_sweeps",
+    "image": "scalar_accuracy_sweeps/variants/exp10/hw/overlay_hw.xclbin",
+    "settings": {
+      "EVALUATION_COUNT": 1048576
+    }
+  }
+}

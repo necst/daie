@@ -1,0 +1,3 @@
+example,successful_runs,min_us,max_us,mean_us,avg_latency_us
+softmax-daie,100,9058.000000,9519.000000,9135.120000,9135.120000
+entropy-daie,100,7487.000000,8336.000000,7576.300000,7576.300000

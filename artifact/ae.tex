@@ -1,0 +1,295 @@
+% LaTeX template for Artifact Evaluation V20240722
+%
+% Prepared by Grigori Fursin with contributions from Bruce Childers,
+%   Michael Heroux, Michela Taufer and other colleagues.
+%
+% See examples of this Artifact Appendix in
+%  * ASPLOS'24 "PyTorch 2: Faster Machine Learning Through Dynamic Python Bytecode Transformation and Graph Compilation":
+%      https://dl.acm.org/doi/10.1145/3620665.3640366
+%  * SC'17 paper: https://dl.acm.org/citation.cfm?id=3126948
+%  * CGO'17 paper: https://www.cl.cam.ac.uk/~sa614/papers/Software-Prefetching-CGO2017.pdf
+%  * ACM ReQuEST-ASPLOS'18 paper: https://dl.acm.org/citation.cfm?doid=3229762.3229763
+%
+% (C)opyright 2014-2024 cTuning.org
+%
+% CC BY 4.0 license
+%
+
+\appendix
+\section{Artifact Appendix}
+
+\subsection{Abstract}
+DAIE provides C/C++ header implementations of logarithmic, exponential,
+and reciprocal functions for vector CPUs and AMD AI Engines. The artifact
+evaluates these primitives both individually and within three applications:
+SoftMax, Shannon entropy, and image mutual information (MI). Archived
+measurements allow reviewers to regenerate CPU table columns,
+first-generation AIE cycle ranges, the AIE-ML exponential length
+sweep, and the VCK5000 sparse and dense MI plots. Prebuilt VCK5000
+images and archived routed reports support offline hardware inspection.
+The artifact also
+includes archived AIE-ML primitive cycle summaries and application
+measurements. Fresh benchmark runs use the corresponding platforms.
+
+\subsection{Artifact checklist (meta-information)}
+\begin{itemize}
+\item \textbf{Software.} C/C++ headers and benchmark hosts, Python analysis
+and polynomial-fitting notebooks, Bash runners, Vitis AIE projects, and
+MLIR-AIE examples.
+\item \textbf{Inputs.} FP32 bit patterns, BF16 encodings, probability
+vectors, and sparse and dense image pairs. The cycle experiment uses
+256 sampled FP32 inputs per primitive.
+\item \textbf{Metrics.} Mean and maximum error in units in the last place
+(ULP), execution time per vector, kernel cycles, application speedup,
+and MI latency and energy.
+\item \textbf{Platforms.} Arm NEON, x86 AVX-512, AMD VCK5000
+(AIE and programmable logic), and AMD Phoenix Ryzen AI NPU1 (AIE-ML).
+\end{itemize}
+
+\subsection{Access and installation}
+The \href{https://github.com/NECST/DAIE/tree/main/artifact}{GitHub
+artifact} is on the \texttt{main} branch of \texttt{NECST/DAIE}.
+The private repository requires reviewer access. The same access covers
+the VCK5000 images and the Phoenix wheelhouse. Run the experiment
+commands from the \texttt{artifact/} directory.
+\begingroup\footnotesize
+\begin{verbatim}
+git clone --branch main \
+  https://github.com/NECST/DAIE.git
+cd DAIE/artifact
+\end{verbatim}
+\endgroup
+The repository's top-level directories provide the library headers.
+Within \texttt{artifact/},
+\texttt{source/} contains benchmark sources, \texttt{reference/} contains
+the values reported in the paper, and \texttt{evidence/} contains the
+authors' measurements.
+
+For each experiment, choose a new output directory, denoted by
+\texttt{OUT}. Select one option from each bracketed list, omitting the
+brackets and vertical bars. Replace uppercase placeholders outside these
+lists with the appropriate values. Platform-specific installation and
+image-extraction instructions are provided in \texttt{artifact/AE.md}.
+
+Replaying archived measurements requires Bash and Python~3, with
+Matplotlib also required for Figure~5. Fresh CPU runs require a native
+C/C++ compiler and Highway; Tables~III and~IV additionally require SLEEF.
+Build flags are documented in \texttt{source/README.md}.
+First-generation AIE simulation requires Vitis~2022.2.2 and the
+VCK5000 QDMA 202220\_1 platform. Board execution requires XRT
+development files and a VCK5000 accessible through XRT.
+
+AIE-ML experiments require Ubuntu~24.04, Python~3.12 with
+\texttt{venv}, GNU Make, G++, Boost headers, the \texttt{amdxdna}
+driver, and XRT. Download the
+\href{https://github.com/NECST/DAIE/releases/tag/ae-phoenix-wheelhouse}{offline
+Phoenix wheelhouse} and verify its SHA-256 using \texttt{AE.md}.
+Set \texttt{WHEELS} to the downloaded tar file and choose a new
+directory for \texttt{ENV}.
+\begingroup\footnotesize
+\begin{verbatim}
+tar xf "WHEELS" -C source/experiments/aieml
+./runners/aieml.sh setup ENV
+\end{verbatim}
+\endgroup
+Reuse this environment for
+subsequent Phoenix commands and ensure exclusive access to the NPU
+during timing measurements.
+
+\subsection{Experiment workflow}
+
+The workflows distinguish between processing archived measurements,
+executing prebuilt binaries, and rebuilding benchmarks from source.
+The commands below specify the modes supported by each experiment.
+Use a new output directory, \texttt{OUT}, for each run.
+
+\paragraph{CPU accuracy and latency (Tables~III--V)}
+Select \texttt{arm} for NEON or \texttt{avx512} for AVX-512.
+Tables~III, IV, and~V cover logarithmic, exponential, and reciprocal
+functions, respectively. Use \texttt{archived} to process the supplied
+measurements or \texttt{fresh} to sweep all $2^{32}$ FP32 encodings
+per function on the selected architecture. For a shorter sampled run,
+set \texttt{N} to the desired sample count in the second command.
+\begingroup\footnotesize
+\begin{verbatim}
+./runners/cpu-accuracy.sh [arm|avx512] \
+  [log|exp|inv] [archived|fresh] OUT
+./runners/cpu.sh [arm|avx512] fp32 \
+  primitives OUT --sample-count N
+\end{verbatim}
+\endgroup
+The CPU accuracy runner writes \texttt{comparison.csv} to the output
+directory. Use this file to inspect mean and maximum ULP error
+and execution time per vector.
+
+\paragraph{Polynomial fits and error distribution (Figures~3 and~4)}
+Use the logarithm, exponential, and reciprocal notebooks in
+\texttt{source/Polynomials/} to compare fitting objectives across
+polynomial degrees. The \texttt{log2} error analysis for Figure~4
+groups positive FP32 inputs by exponent and averages their errors
+over mantissas.
+
+\paragraph{AIE-1 cycle counts (Table~VI)}
+Use \texttt{archived} to summarize the supplied traces or
+\texttt{fresh} to build and simulate the benchmark with Vitis.
+\begingroup\footnotesize
+\begin{verbatim}
+./runners/aie1.sh primitive-cycles \
+  [archived|fresh] OUT
+\end{verbatim}
+\endgroup
+The runner writes the observed cycle ranges to
+\verb|latency_ranges/summary.csv| in the output directory and
+compares them with the archived summary.
+
+\paragraph{AIE-1 accuracy and mutual information (Tables~III--V and Figure~8)}
+Obtain the runtime images from the
+\href{https://github.com/NECST/DAIE/tree/ae/vck5000-images}{%
+\texttt{ae/vck5000-images} branch} using the extraction and SHA-256
+verification instructions in \texttt{AE.md}. Load XRT and replace \texttt{IMAGES}
+with the absolute path to the extracted runtime. For accuracy testing,
+select \texttt{smoke} to process one chunk per DAIE/vendor image or
+\texttt{full} for an exhaustive run.
+
+For MI, specify the device index (\texttt{ID}), a design label
+(\texttt{VARIANT}, listed in \texttt{AE.md}), and the image side
+length (\texttt{SIDE}: 512, 1024, 2048, or 4096). The host evaluates
+both sparse and dense image pairs.
+\begingroup\footnotesize
+\begin{verbatim}
+vck=source/experiments/aie1/vck5000
+bash "$vck/install-accuracy-hosts.sh" \
+  "IMAGES"
+./runners/aie1-accuracy.sh \
+  [smoke|full] "IMAGES" OUT
+./runners/vck5000.sh --images "IMAGES" \
+  --device ID --variant VARIANT \
+  --sizes SIDE --output OUT
+\end{verbatim}
+\endgroup
+Run the full MI matrix and scalar ablations in separate output
+directories. Both commands use all four image sizes and both input
+families.
+\begingroup\footnotesize
+\begin{verbatim}
+./runners/vck5000.sh --images "IMAGES" \
+  --device ID --output MI
+./runners/vck5000.sh --images "IMAGES" \
+  --device ID --variant scalar_1plus1 \
+  --variant scalar-libm --output MI_SCALAR
+\end{verbatim}
+\endgroup
+The scalar FP32 accuracy host uses a separate sweep command in
+\texttt{AE.md}. For MI, inspect \texttt{summary.csv} for execution
+status, device and CPU outputs, and latency. To regenerate the archived
+sparse and dense plots, run
+\texttt{plot\_sparse\_dense\_bars.py} under \texttt{evidence/results/}.
+Energy evaluation requires the corresponding power values.
+
+\paragraph{VCK5000 clocks and resources (Table~VIII)}
+After extracting and verifying \texttt{IMAGES}, run the offline
+inspection with Python~3 and XRT's \texttt{xclbinutil} on Linux.
+\begingroup\footnotesize
+\begin{verbatim}
+python3 runners/vck5000-xclbin.py \
+  "IMAGES" XCLBIN_REPORT
+\end{verbatim}
+\endgroup
+The runner reports image clocks and AIE tile counts in
+\texttt{images.csv}. It also extracts addressable memory banks
+and routed resource counts per compute unit. Read
+\texttt{vivado-utilization.csv} for full-design utilization
+from the bundled Vivado reports matched to images by SHA-256.
+The bundled BRAM and 25-bit URAM images report
+210.8 and 217.6~MHz achieved PL clocks, respectively.
+The archived full-design report for DAIE (1,1) is unavailable.
+The image and report inspection leaves runtime board power
+to a separate measurement.
+
+\paragraph{AIE-ML exponential length sweep (Figure~5)}
+Set \texttt{N} to a power-of-two BF16 input length from 16 to
+2048, or omit it to process the full sweep. Use \texttt{archived}
+to process the supplied measurements, \texttt{prebuilt} to execute
+the supplied image on AIE-ML, or \texttt{fresh} to rebuild and run it.
+\begingroup\footnotesize
+\begin{verbatim}
+./runners/aieml.sh exp-sweep archived \
+  OUT N
+./runners/aieml.sh exp-sweep \
+  [prebuilt|fresh] OUT ENV N
+\end{verbatim}
+\endgroup
+Archived processing writes \texttt{summary.csv} to the output
+directory. Prebuilt execution writes the corresponding summary
+under \texttt{exp-sweep/}. Use these files to inspect cycle counts
+across input lengths.
+
+\paragraph{AIE-ML primitives (Table~VII)}
+The accuracy sweep exercises all $2^{16}$ BF16 encodings. The sweep,
+dependent chain, and sampled cycle experiments cover checked and
+unchecked DAIE logarithm and exponential at bases 2, $e$, and 10,
+plus reciprocal. The cycle suite also exercises the vendor reciprocal
+and original LUT exponential. Select \texttt{fresh} to compile and run
+the accuracy or chain workload from source.
+\begingroup\footnotesize
+\begin{verbatim}
+TEST=exhaustive WARMUP=0 REPEAT=1 \
+  ./runners/aieml.sh primitives prebuilt ACC ENV
+TEST=chained \
+  ./runners/aieml.sh primitives prebuilt CHAIN ENV
+./runners/aieml.sh cycles archived REF
+./runners/aieml.sh cycles fresh CYCLES ENV
+\end{verbatim}
+\endgroup
+The accuracy runner retains per-input errors and reports mean and maximum
+ULP in \texttt{normal\_ulp.csv} for normal BF16 inputs with normal
+rounded reference outputs. The chain writes \texttt{math3\_results.csv}.
+For one active tile, divide average launch time by the dependent
+iteration count for the amortized time per vector. The fresh cycle
+runner retains event traces and summaries for each suite. Archived mode
+copies the original summaries and needs no NPU. See \texttt{AE.md} for
+the archived input filters and timing provenance.
+
+\paragraph{SoftMax and Shannon entropy (Figure~6)}
+Run the application suite on Phoenix to evaluate original MLIR-AIE
+LUT SoftMax, checked and unchecked DAIE SoftMax and entropy, and the
+historical DAIE streaming SoftMax variant. The latter builds from its
+own source. The CPU workflow exercises DAIE and the installed baselines
+and records scalar libm reference times.
+\begingroup\footnotesize
+\begin{verbatim}
+WARMUP=5 REPEAT=100 \
+  ./runners/aieml.sh applications fresh APPS ENV
+./runners/cpu.sh [arm|avx512] fp32 applications CPU
+\end{verbatim}
+\endgroup
+For a single SoftMax run, use \texttt{softmax} for the original
+MLIR-AIE LUT implementation, \texttt{softmax-daie} for checked DAIE,
+\texttt{softmax-daie-unsafe} for unchecked DAIE, or
+\texttt{softmax-daie-streaming} for the historical streaming variant.
+The first three support \texttt{prebuilt}, and all four support
+\texttt{fresh}. Inspect verification and absolute latency in
+\texttt{measurements.log}. Match input size, batch size, and scalar
+reference when comparing against the archived Figure~6 series.
+
+\subsection{Experiment customization}
+For VCK5000, \verb|python3 "$vck/build.py" list| lists 26 image
+presets across four design families. To inspect or modify the graph,
+data movers, or compile-time constants, select a listed
+\texttt{PRESET} and a new project directory, \texttt{DIR}.
+\begingroup\footnotesize
+\begin{verbatim}
+python3 "$vck/build.py" prepare PRESET DIR
+bash "DIR/build.sh"
+\end{verbatim}
+\endgroup
+The preset directory's README maps the constants to image
+configurations. For Phoenix, \verb|./runners/aieml.sh list| lists
+the available workloads, input lengths, and host settings.
+The \texttt{build} mode compiles a workload without executing it
+on the device.
+
+\subsection{Methodology}
+The artifact follows the evaluation terminology of the
+\href{https://www.acm.org/publications/policies/artifact-review-and-badging-current}{ACM
+Artifact Review and Badging guidelines}.

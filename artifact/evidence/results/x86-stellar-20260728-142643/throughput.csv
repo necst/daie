@@ -1,0 +1,44 @@
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,scalar log2f,libm,reference,4294967296,268435456,19.685147,13636446.695,218183147.117,0xacb9c569
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,daie_log2,daie,safe,4294967296,268435456,8.774079,30594147.741,489506363.855,0x11bf4832
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,daie_log2_unsafe,daie,unsafe,4294967296,268435456,7.912350,33926137.033,542818192.523,0x6e9cc3d0
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,Sleef_log2f16_u35avx512f,sleef,u35,4294967296,268435456,8.117453,33068927.918,529102846.691,0x0bb8bebe
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,Sleef_log2f16_u10avx512f,sleef,u10,4294967296,268435456,9.299461,28865699.391,461851190.255,0x68634c26
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,hwy::Log2,highway,accurate,4294967296,268435456,8.872273,30255543.632,484088698.117,0x7be53ff8
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log2,hwy::FastLog2,highway,fast,4294967296,268435456,9.050310,29660359.164,474565746.622,0xd600180b
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,scalar logf,libm,reference,4294967296,268435456,19.118791,14040399.100,224646385.595,0xcf066dac
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,daie_ln,daie,safe,4294967296,268435456,8.879868,30229668.481,483674695.695,0x01908713
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,Sleef_logf16_u35avx512f,sleef,u35,4294967296,268435456,8.085409,33199982.981,531199727.693,0xef01eb38
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,Sleef_logf16_u10avx512f,sleef,u10,4294967296,268435456,8.863475,30285575.610,484569209.761,0x4bb99f14
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,hwy::Log,highway,accurate,4294967296,268435456,8.716164,30797430.825,492758893.197,0xdad56fc9
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log,hwy::FastLog,highway,fast,4294967296,268435456,9.084398,29549064.900,472785038.394,0x2b315b49
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log10,scalar log10f,libm,reference,4294967296,268435456,37.958121,7071884.726,113150155.619,0x2d7de225
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log10,daie_log10,daie,safe,4294967296,268435456,9.056972,29638542.745,474216683.919,0x513edc7e
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log10,Sleef_log10f16_u10avx512f,sleef,u10,4294967296,268435456,9.329987,28771256.423,460340102.775,0x4bb99f14
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log10,hwy::Log10,highway,accurate,4294967296,268435456,8.836021,30379676.702,486074827.240,0x99ffdf31
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,log10,hwy::FastLog10,highway,fast,4294967296,268435456,8.904840,30144892.282,482318276.507,0x3e92901c
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,scalar exp2f,libm,reference,4294967296,268435456,19.301471,13907513.186,222520210.974,0x6d420ce0
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,daie_exp2,daie,safe,4294967296,268435456,8.714376,30803750.864,492860013.832,0x9a532d9a
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,daie_exp2_unsafe,daie,unsafe,4294967296,268435456,7.978108,33646505.713,538344091.414,0x4adeb3a2
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,Sleef_exp2f16_u35avx512f,sleef,u35,4294967296,268435456,8.522272,31498110.803,503969772.847,0x6a0c5017
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,Sleef_exp2f16_u10avx512f,sleef,u10,4294967296,268435456,8.559991,31359314.558,501749032.936,0x6a0c5017
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,hwy::Exp2,highway,accurate,4294967296,268435456,11.572146,23196687.843,371147005.488,0x46b3151e
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp2,hwy::FastExp2,highway,fast,4294967296,268435456,10.383073,25853180.712,413650891.397,0xaecba429
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,scalar expf,libm,reference,4294967296,268435456,20.339499,13197741.807,211163868.916,0xaa7cb5cf
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,daie_exp,daie,safe,4294967296,268435456,8.716369,30796704.706,492747275.299,0x78c78582
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,daie_exp_unsafe,daie,unsafe,4294967296,268435456,8.042736,33376135.678,534018170.844,0xf7f9cf93
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,Sleef_expf16_u10avx512f,sleef,u10,4294967296,268435456,9.937066,27013553.584,432216857.347,0xc0977885
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,hwy::Exp,highway,accurate,4294967296,268435456,11.484270,23374185.618,373986969.884,0x80f475c5
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp,hwy::FastExp,highway,fast,4294967296,268435456,10.307180,26043539.361,416696629.776,0x3cc376f2
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,scalar 10^x,libm,reference,4294967296,268435456,31.337689,8565898.371,137054373.934,0x5a163e18
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,daie_exp10,daie,safe,4294967296,268435456,8.807809,30476985.902,487631774.432,0xfc6eea74
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,Sleef_exp10f16_u35avx512f,sleef,u35,4294967296,268435456,8.640865,31065809.618,497052953.895,0x593c0cde
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,Sleef_exp10f16_u10avx512f,sleef,u10,4294967296,268435456,12.072328,22235600.740,355769611.834,0x35f011c7
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,hwy::Exp2(x*log2(10)),highway,composed-accurate,4294967296,268435456,11.278213,23801240.439,380819847.020,0x72e2a173
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,exp10,hwy::FastExp2(x*log2(10)),highway,composed-fast,4294967296,268435456,10.521129,25513941.035,408223056.563,0xdacc9b74
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,scalar 1.0f/x,libm,reference,4294967296,268435456,8.606609,31189457.893,499031326.286,0xa18b3600
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,daie_inv,daie,safe,4294967296,268435456,8.519986,31506559.153,504104946.451,0x8a336d82
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,daie_inv_unsafe,daie,unsafe,4294967296,268435456,7.998913,33558991.241,536943859.850,0x1cd07461
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,_mm512_div_ps(1/x),native,div,4294967296,268435456,7.403781,36256536.726,580104587.622,0xa18b3600
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,hwy::Div(1/x),highway,accurate,4294967296,268435456,8.100666,33137453.424,530199254.789,0xa18b3600
+stellar-avx512-exhaustive,avx512,fp32,16,accuracy,inv,hwy::ApproximateReciprocal+NR,highway,fast,4294967296,268435456,8.129193,33021168.165,528338690.640,0xa0470b2c

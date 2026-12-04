@@ -1,0 +1,104 @@
+# MIT License
+
+# Copyright (c) 2023 Paolo Salvatore Galfano, Giuseppe Sorrentino
+
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+#- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+all: aie_compile aie_simulate
+all_x86: aie_compile_x86 aie_simulate_x86
+log_accuracy_x86:
+	@./run_log_cpu_accuracy.sh
+accuracy_evaluation_x86:
+	@./run_accuracy_evaluation.sh
+#PLATFORM := /opt/xilinx/platforms/xilinx_vck5000_gen4x8_xdma_2_202210_1/hw/xilinx_vck5000_gen4x8_xdma_2_202210_1.xsa
+PLATFORM := /opt/xilinx/platforms/xilinx_vck5000_gen4x8_qdma_2_202220_1/hw/xilinx_vck5000_gen4x8_qdma_2_202220_1.xsa
+PLATFORM_REPO ?= /opt/xilinx/platforms
+AIE_PLATFORM_NAME := $(basename $(notdir $(PLATFORM)))
+ifeq ($(suffix $(PLATFORM)),.xsa)
+AIE_PLATFORM := $(PLATFORM)
+else ifeq ($(suffix $(PLATFORM)),.xpfm)
+AIE_PLATFORM := $(dir $(PLATFORM))hw/$(AIE_PLATFORM_NAME).xsa
+else ifneq ($(findstring /,$(PLATFORM)),)
+AIE_PLATFORM := $(PLATFORM)/hw/$(AIE_PLATFORM_NAME).xsa
+else
+AIE_PLATFORM := $(PLATFORM_REPO)/$(PLATFORM)/hw/$(PLATFORM).xsa
+endif
+DAIE_AIE_FP32_DIR ?= $(HOME)/DAIE/AIE_fp32
+DAIE_AIE_FP32_SRCS := $(DAIE_AIE_FP32_DIR)/DAIE.c $(DAIE_AIE_FP32_DIR)/DAIE.h
+DAIE_ACCURACY_EVAL_FUNC ?= log10
+DAIE_ACCURACY_EVAL_COUNT ?= 1024
+ifeq ($(DAIE_ACCURACY_EVAL_FUNC),inv)
+DAIE_ACCURACY_EVAL_FUNC_ID := 0
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),log2)
+DAIE_ACCURACY_EVAL_FUNC_ID := 1
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),exp2)
+DAIE_ACCURACY_EVAL_FUNC_ID := 2
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),log)
+DAIE_ACCURACY_EVAL_FUNC_ID := 3
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),log10)
+DAIE_ACCURACY_EVAL_FUNC_ID := 4
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),exp)
+DAIE_ACCURACY_EVAL_FUNC_ID := 5
+else ifeq ($(DAIE_ACCURACY_EVAL_FUNC),exp10)
+DAIE_ACCURACY_EVAL_FUNC_ID := 6
+else
+$(error DAIE_ACCURACY_EVAL_FUNC must be one of inv, log2, log, log10, exp2, exp, exp10)
+endif
+AIE_INCLUDES := --include="src" --include="../common" --include="$(DAIE_AIE_FP32_DIR)"
+AIE_ACCURACY_EVAL_DEFINES := --Xpreproc="-DDAIE_ACCURACY_EVAL_FUNC=$(DAIE_ACCURACY_EVAL_FUNC_ID)" --Xpreproc="-DDAIE_ACCURACY_EVAL_COUNT=$(DAIE_ACCURACY_EVAL_COUNT)"
+#- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+#Clean build products
+clean:
+	-@rm -rf .Xil .ipcache vivado* *.xpe *.txt *.log *.csv *.db
+	-@rm -rf Work libadf.a temp
+	-@rm -rf x86simulator_output aiesimulator_output xnwOut .AIE_SIM_CMD_LINE_OPTIONS pl_sample_count* *.html ISS_RPC_SERVER_PORT
+
+#- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+#Compile AIE code
+#TODO:--xlopt=0
+aie_compile: libadf.a
+
+libadf.a: src/* $(DAIE_AIE_FP32_SRCS)
+	@echo "INFO:- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+	@echo "INFO:Running aiecompiler for hw..."
+	@echo "INFO:AIE platform: $(AIE_PLATFORM)"
+	@rm -rf Work libadf.a
+	@mkdir -p Work
+	@aiecompiler --target=hw --platform=$(AIE_PLATFORM) $(AIE_INCLUDES) $(AIE_ACCURACY_EVAL_DEFINES) --workdir=./Work --heapsize=2048 --stacksize=4096 --xlopt=2 -v src/graph.cpp
+
+aie_compile_x86: 
+	@echo "INFO:- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+	@echo "INFO:Running aiecompiler for x86sim..."
+	@echo "INFO:AIE platform: $(AIE_PLATFORM)"
+	@rm -rf Work libadf.a
+	@mkdir -p Work
+	@aiecompiler --target=x86sim --platform=$(AIE_PLATFORM) $(AIE_INCLUDES) $(AIE_ACCURACY_EVAL_DEFINES) --workdir=./Work src/graph.cpp
+
+#- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+#Simulate AIE code
+aie_simulate:
+	@echo "INFO:- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+	@echo "INFO:Running aiesimulator..."
+	@aiesimulator -v --pkg-dir=./Work --profile
+
+aie_simulate_x86:
+	@echo "INFO:- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+	@echo "INFO:Running x86simulator..."
+	@x86simulator --pkg-dir=./Work

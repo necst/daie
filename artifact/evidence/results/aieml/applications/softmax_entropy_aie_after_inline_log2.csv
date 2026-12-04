@@ -1,0 +1,2 @@
+machine,isa,precision,vector_lanes,workload,vector_size,trials,seed,implementation,library,variant,seconds,throughput_elements_per_s,element_pairs,exact_bit_matches,finite_pairs,mean_abs_err,max_abs_err,mean_rel_err,max_rel_err,mean_ulp,max_ulp,max_sum_diff,checksum
+porthos,aie,bf16,32,softmax,4096,1024,0x0000002a,softmax_daie_bf16,daie,inline_log2,0.006580,637475834.139,4194304,0,4194304,3.801994e-06,5.947542e-05,1.773588e-02,4.682745e-02,217294.178333,761349,2.102091e-02,2.016124e+04

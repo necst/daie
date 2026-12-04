@@ -1,0 +1,17 @@
+Hardware:
+
+    Hardware Overview:
+
+      Model Name: MacBook Pro
+      Model Identifier: Mac17,2
+      Model Number: FDE04LL/A
+      Chip: Apple M5
+      Total Number of Cores: 10 (4 Super and 6 Efficiency)
+      Memory: 16 GB
+      System Firmware Version: 18000.120.36
+      OS Loader Version: 18000.120.36
+      Serial Number (system): G3QVL7KVHH
+      Hardware UUID: E0B4B7CA-9EBB-57C7-9F86-A11FFEFBDF9B
+      Provisioning UDID: 00008142-000548D43622401C
+      Activation Lock Status: Enabled
+

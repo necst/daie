@@ -1,0 +1,14 @@
+machine,isa,precision,vector_lanes,workload,function,implementation,library,variant,total_values,vectors,seconds,vectors_per_s,elements_per_s,checksum
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,scalar 1.0f/x,libm,reference,4294967296,268435456,8.458083,31737149.716,507794395.451,0xa18b3600
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,daie_inv,daie,safe,4294967296,268435456,7.976968,33651315.045,538421040.714,0x8a336d82
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,daie_inv_unsafe,daie,unsafe,4294967296,268435456,7.364348,36450672.648,583210762.364,0x1cd07461
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,_mm512_div_ps(1/x),native,div,4294967296,268435456,6.929065,38740504.138,619848066.202,0xa18b3600
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,hwy::Div(1/x),highway,accurate,4294967296,268435456,7.572321,35449561.391,567192982.257,0xa18b3600
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,inv,hwy::ApproximateReciprocal+NR,highway,fast,4294967296,268435456,7.713218,34802005.619,556832089.899,0xa0470b2c
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,scalar exp2f,libm,reference,4294967296,268435456,18.554724,14467229.742,231475675.879,0x6d420ce0
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,daie_exp2,daie,safe,4294967296,268435456,7.927861,33859758.047,541756128.749,0x9a532d9a
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,daie_exp2_unsafe,daie,unsafe,4294967296,268435456,7.227430,37141205.280,594259284.474,0x4adeb3a2
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,Sleef_exp2f16_u35avx512f,sleef,u35,4294967296,268435456,7.797267,34426865.808,550829852.923,0x6a0c5017
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,Sleef_exp2f16_u10avx512f,sleef,u10,4294967296,268435456,7.794462,34439253.069,551028049.101,0x6a0c5017
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,hwy::Exp2,highway,accurate,4294967296,268435456,10.787426,24884105.554,398145688.865,0x46b3151e
+stellar-x86-exhaustive,avx512,fp32,16,accuracy,exp2,hwy::FastExp2,highway,fast,4294967296,268435456,9.582788,28012249.563,448195993.014,0xaecba429

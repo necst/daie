@@ -1,0 +1,5 @@
+image_size,metric,baseline,candidate,candidate_speedup,candidate_speedup_ci95_low,candidate_speedup_ci95_high,candidate_latency_change_pct,clear_candidate_improvement_95ci,clear_candidate_regression_95ci
+512x512,upload,URAM 25-bit bins,URAM 32-bit bins (v2),1.0228867,0.95384736,1.0991224,-2.2374602,False,False
+512x512,kernel,URAM 25-bit bins,URAM 32-bit bins (v2),0.98249084,0.92713972,1.0484414,1.7821198,False,False
+512x512,download,URAM 25-bit bins,URAM 32-bit bins (v2),0.92594665,0.68017566,1.2670552,7.9975829,False,False
+512x512,total,URAM 25-bit bins,URAM 32-bit bins (v2),0.9940408,0.92402535,1.0702147,0.59949297,False,False

@@ -1,0 +1,4 @@
+INPUT_METADATA mode=dense seed=42 generator=xorshift32-low8-v1 pixels=1048576 ref_fnv1a64=949c3c7291be5fa7 image_fnv1a64=9feec216dcbc0ae1 occupied_joint_bins=65536 active_joint_groups8=8192
+CPU result: 0.0423994
+AIE result: 0.0458069
+Diff:       0.00340748

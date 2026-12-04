@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="900" viewBox="0 0 1100 900">
+<rect width="100%" height="100%" fill="white"/>
+<style>text{font-family:Arial,sans-serif;fill:#222}.tick{font-size:10px}.label{font-size:12px}.title{font-size:20px;font-weight:bold}</style>
+<text class="title" x="550.0" y="28" text-anchor="middle">VCK5000 performance–accuracy trade-off</text>
+<text class="label" x="325.0" y="83" text-anchor="middle">512×512</text>
+<line x1="135.0" y1="99" x2="135.0" y2="327" stroke="#ddd"/>
+<text class="tick" x="135.0" y="342" text-anchor="middle">0.1</text>
+<line x1="145.9" y1="99" x2="145.9" y2="327" stroke="#ddd"/>
+<text class="tick" x="145.9" y="342" text-anchor="middle">0.5</text>
+<line x1="159.5" y1="99" x2="159.5" y2="327" stroke="#ddd"/>
+<text class="tick" x="159.5" y="342" text-anchor="middle">1</text>
+<line x1="186.8" y1="99" x2="186.8" y2="327" stroke="#ddd"/>
+<text class="tick" x="186.8" y="342" text-anchor="middle">2</text>
+<line x1="268.6" y1="99" x2="268.6" y2="327" stroke="#ddd"/>
+<text class="tick" x="268.6" y="342" text-anchor="middle">5</text>
+<line x1="405.0" y1="99" x2="405.0" y2="327" stroke="#ddd"/>
+<text class="tick" x="405.0" y="342" text-anchor="middle">10</text>
+<line x1="135" y1="309.1" x2="515" y2="309.1" stroke="#ddd"/>
+<text class="tick" x="129" y="312.1" text-anchor="end">0.0001</text>
+<line x1="135" y1="272.2" x2="515" y2="272.2" stroke="#ddd"/>
+<text class="tick" x="129" y="275.2" text-anchor="end">0.0002</text>
+<line x1="135" y1="223.4" x2="515" y2="223.4" stroke="#ddd"/>
+<text class="tick" x="129" y="226.4" text-anchor="end">0.0005</text>
+<line x1="135" y1="186.6" x2="515" y2="186.6" stroke="#ddd"/>
+<text class="tick" x="129" y="189.6" text-anchor="end">0.001</text>
+<line x1="135" y1="149.7" x2="515" y2="149.7" stroke="#ddd"/>
+<text class="tick" x="129" y="152.7" text-anchor="end">0.002</text>
+<line x1="135" y1="100.9" x2="515" y2="100.9" stroke="#ddd"/>
+<text class="tick" x="129" y="103.9" text-anchor="end">0.005</text>
+<line x1="135" y1="327" x2="515" y2="327" stroke="#333"/>
+<line x1="135" y1="99" x2="135" y2="327" stroke="#333"/>
+<text class="tick" transform="translate(92 213.0) rotate(-90)" text-anchor="middle">Absolute MI error (lower is better)</text>
+<text class="tick" x="325.0" y="361" text-anchor="middle">End-to-end latency (ms; lower is better)</text>
+<path d="M195.7,145.0 L202.7,158.0 L188.7,158.0 Z" fill="#0072B2" stroke="#222"/>
+<circle cx="142.5" cy="153.9" r="6" fill="#E69F00" stroke="#222"/>
+<path d="M233.1,144.0 L241.1,152.0 L233.1,160.0 L225.1,152.0 Z" fill="#009E73" stroke="#222"/>
+<circle cx="140.2" cy="154.7" r="6" fill="#D55E00" stroke="#222"/>
+<circle cx="141.0" cy="154.7" r="6" fill="#CC79A7" stroke="#222"/>
+<circle cx="145.8" cy="154.1" r="6" fill="#56B4E9" stroke="#222"/>
+<text class="label" x="855.0" y="83" text-anchor="middle">1024×1024</text>
+<line x1="665.0" y1="99" x2="665.0" y2="327" stroke="#ddd"/>
+<text class="tick" x="665.0" y="342" text-anchor="middle">0.1</text>
+<line x1="675.9" y1="99" x2="675.9" y2="327" stroke="#ddd"/>
+<text class="tick" x="675.9" y="342" text-anchor="middle">0.5</text>
+<line x1="689.5" y1="99" x2="689.5" y2="327" stroke="#ddd"/>
+<text class="tick" x="689.5" y="342" text-anchor="middle">1</text>
+<line x1="716.8" y1="99" x2="716.8" y2="327" stroke="#ddd"/>
+<text class="tick" x="716.8" y="342" text-anchor="middle">2</text>
+<line x1="798.6" y1="99" x2="798.6" y2="327" stroke="#ddd"/>
+<text class="tick" x="798.6" y="342" text-anchor="middle">5</text>
+<line x1="935.0" y1="99" x2="935.0" y2="327" stroke="#ddd"/>
+<text class="tick" x="935.0" y="342" text-anchor="middle">10</text>
+<line x1="665" y1="309.1" x2="1045" y2="309.1" stroke="#ddd"/>
+<text class="tick" x="659" y="312.1" text-anchor="end">0.0001</text>
+<line x1="665" y1="272.2" x2="1045" y2="272.2" stroke="#ddd"/>
+<text class="tick" x="659" y="275.2" text-anchor="end">0.0002</text>
+<line x1="665" y1="223.4" x2="1045" y2="223.4" stroke="#ddd"/>
+<text class="tick" x="659" y="226.4" text-anchor="end">0.0005</text>
+<line x1="665" y1="186.6" x2="1045" y2="186.6" stroke="#ddd"/>
+<text class="tick" x="659" y="189.6" text-anchor="end">0.001</text>
+<line x1="665" y1="149.7" x2="1045" y2="149.7" stroke="#ddd"/>
+<text class="tick" x="659" y="152.7" text-anchor="end">0.002</text>
+<line x1="665" y1="100.9" x2="1045" y2="100.9" stroke="#ddd"/>
+<text class="tick" x="659" y="103.9" text-anchor="end">0.005</text>
+<line x1="665" y1="327" x2="1045" y2="327" stroke="#333"/>
+<line x1="665" y1="99" x2="665" y2="327" stroke="#333"/>
+<text class="tick" transform="translate(622 213.0) rotate(-90)" text-anchor="middle">Absolute MI error (lower is better)</text>
+<text class="tick" x="855.0" y="361" text-anchor="middle">End-to-end latency (ms; lower is better)</text>
+<path d="M736.8,120.2 L743.8,133.2 L729.8,133.2 Z" fill="#0072B2" stroke="#222"/>
+<circle cx="682.9" cy="127.5" r="6" fill="#E69F00" stroke="#222"/>
+<path d="M775.2,119.2 L783.2,127.2 L775.2,135.2 L767.2,127.2 Z" fill="#009E73" stroke="#222"/>
+<circle cx="682.3" cy="127.9" r="6" fill="#D55E00" stroke="#222"/>
+<circle cx="682.9" cy="127.9" r="6" fill="#CC79A7" stroke="#222"/>
+<circle cx="687.6" cy="128.1" r="6" fill="#56B4E9" stroke="#222"/>
+<text class="label" x="325.0" y="463" text-anchor="middle">2048×2048</text>
+<line x1="135.0" y1="479" x2="135.0" y2="707" stroke="#ddd"/>
+<text class="tick" x="135.0" y="722" text-anchor="middle">0.1</text>
+<line x1="145.9" y1="479" x2="145.9" y2="707" stroke="#ddd"/>
+<text class="tick" x="145.9" y="722" text-anchor="middle">0.5</text>
+<line x1="159.5" y1="479" x2="159.5" y2="707" stroke="#ddd"/>
+<text class="tick" x="159.5" y="722" text-anchor="middle">1</text>
+<line x1="186.8" y1="479" x2="186.8" y2="707" stroke="#ddd"/>
+<text class="tick" x="186.8" y="722" text-anchor="middle">2</text>
+<line x1="268.6" y1="479" x2="268.6" y2="707" stroke="#ddd"/>
+<text class="tick" x="268.6" y="722" text-anchor="middle">5</text>
+<line x1="405.0" y1="479" x2="405.0" y2="707" stroke="#ddd"/>
+<text class="tick" x="405.0" y="722" text-anchor="middle">10</text>
+<line x1="135" y1="689.1" x2="515" y2="689.1" stroke="#ddd"/>
+<text class="tick" x="129" y="692.1" text-anchor="end">0.0001</text>
+<line x1="135" y1="652.2" x2="515" y2="652.2" stroke="#ddd"/>
+<text class="tick" x="129" y="655.2" text-anchor="end">0.0002</text>
+<line x1="135" y1="603.4" x2="515" y2="603.4" stroke="#ddd"/>
+<text class="tick" x="129" y="606.4" text-anchor="end">0.0005</text>
+<line x1="135" y1="566.6" x2="515" y2="566.6" stroke="#ddd"/>
+<text class="tick" x="129" y="569.6" text-anchor="end">0.001</text>
+<line x1="135" y1="529.7" x2="515" y2="529.7" stroke="#ddd"/>
+<text class="tick" x="129" y="532.7" text-anchor="end">0.002</text>
+<line x1="135" y1="480.9" x2="515" y2="480.9" stroke="#ddd"/>
+<text class="tick" x="129" y="483.9" text-anchor="end">0.005</text>
+<line x1="135" y1="707" x2="515" y2="707" stroke="#333"/>
+<line x1="135" y1="479" x2="135" y2="707" stroke="#333"/>
+<text class="tick" transform="translate(92 593.0) rotate(-90)" text-anchor="middle">Absolute MI error (lower is better)</text>
+<text class="tick" x="325.0" y="741" text-anchor="middle">End-to-end latency (ms; lower is better)</text>
+<path d="M254.1,615.2 L261.1,628.2 L247.1,628.2 Z" fill="#0072B2" stroke="#222"/>
+<circle cx="197.7" cy="655.9" r="6" fill="#E69F00" stroke="#222"/>
+<path d="M299.3,614.2 L307.3,622.2 L299.3,630.2 L291.3,622.2 Z" fill="#009E73" stroke="#222"/>
+<circle cx="191.2" cy="656.0" r="6" fill="#D55E00" stroke="#222"/>
+<circle cx="190.7" cy="656.1" r="6" fill="#CC79A7" stroke="#222"/>
+<circle cx="203.4" cy="652.7" r="6" fill="#56B4E9" stroke="#222"/>
+<text class="label" x="855.0" y="463" text-anchor="middle">4096×4096</text>
+<line x1="665.0" y1="479" x2="665.0" y2="707" stroke="#ddd"/>
+<text class="tick" x="665.0" y="722" text-anchor="middle">0.1</text>
+<line x1="675.9" y1="479" x2="675.9" y2="707" stroke="#ddd"/>
+<text class="tick" x="675.9" y="722" text-anchor="middle">0.5</text>
+<line x1="689.5" y1="479" x2="689.5" y2="707" stroke="#ddd"/>
+<text class="tick" x="689.5" y="722" text-anchor="middle">1</text>
+<line x1="716.8" y1="479" x2="716.8" y2="707" stroke="#ddd"/>
+<text class="tick" x="716.8" y="722" text-anchor="middle">2</text>
+<line x1="798.6" y1="479" x2="798.6" y2="707" stroke="#ddd"/>
+<text class="tick" x="798.6" y="722" text-anchor="middle">5</text>
+<line x1="935.0" y1="479" x2="935.0" y2="707" stroke="#ddd"/>
+<text class="tick" x="935.0" y="722" text-anchor="middle">10</text>
+<line x1="665" y1="689.1" x2="1045" y2="689.1" stroke="#ddd"/>
+<text class="tick" x="659" y="692.1" text-anchor="end">0.0001</text>
+<line x1="665" y1="652.2" x2="1045" y2="652.2" stroke="#ddd"/>
+<text class="tick" x="659" y="655.2" text-anchor="end">0.0002</text>
+<line x1="665" y1="603.4" x2="1045" y2="603.4" stroke="#ddd"/>
+<text class="tick" x="659" y="606.4" text-anchor="end">0.0005</text>
+<line x1="665" y1="566.6" x2="1045" y2="566.6" stroke="#ddd"/>
+<text class="tick" x="659" y="569.6" text-anchor="end">0.001</text>
+<line x1="665" y1="529.7" x2="1045" y2="529.7" stroke="#ddd"/>
+<text class="tick" x="659" y="532.7" text-anchor="end">0.002</text>
+<line x1="665" y1="480.9" x2="1045" y2="480.9" stroke="#ddd"/>
+<text class="tick" x="659" y="483.9" text-anchor="end">0.005</text>
+<line x1="665" y1="707" x2="1045" y2="707" stroke="#333"/>
+<line x1="665" y1="479" x2="665" y2="707" stroke="#333"/>
+<text class="tick" transform="translate(622 593.0) rotate(-90)" text-anchor="middle">Absolute MI error (lower is better)</text>
+<text class="tick" x="855.0" y="741" text-anchor="middle">End-to-end latency (ms; lower is better)</text>
+<path d="M984.1,678.4 L991.1,691.4 L977.1,691.4 Z" fill="#0072B2" stroke="#222"/>
+<circle cx="920.7" cy="675.8" r="6" fill="#E69F00" stroke="#222"/>
+<path d="M1016.6,677.3 L1024.6,685.3 L1016.6,693.3 L1008.6,685.3 Z" fill="#009E73" stroke="#222"/>
+<circle cx="926.9" cy="682.4" r="6" fill="#D55E00" stroke="#222"/>
+<circle cx="937.2" cy="682.4" r="6" fill="#CC79A7" stroke="#222"/>
+<circle cx="935.2" cy="678.5" r="6" fill="#56B4E9" stroke="#222"/>
+<text class="label" x="550" y="795" text-anchor="middle">Configuration</text>
+<path d="M230,814 L237,827 L223,827 Z" fill="#0072B2" stroke="#222"/>
+<text class="tick" x="242" y="825">1+1</text>
+<circle cx="560" cy="821" r="6" fill="#E69F00" stroke="#222"/>
+<text class="tick" x="572" y="825">1+16</text>
+<path d="M890,813 L898,821 L890,829 L882,821 Z" fill="#009E73" stroke="#222"/>
+<text class="tick" x="902" y="825">1+1scalarmath</text>
+<circle cx="230" cy="849" r="6" fill="#D55E00" stroke="#222"/>
+<text class="tick" x="242" y="853">1+32-16-2</text>
+<circle cx="560" cy="849" r="6" fill="#CC79A7" stroke="#222"/>
+<text class="tick" x="572" y="853">1+32-8-4</text>
+<circle cx="890" cy="849" r="6" fill="#56B4E9" stroke="#222"/>
+<text class="tick" x="902" y="853">1+8</text>
+</svg>

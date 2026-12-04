@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot log2 error over the single-column-relevant input range, 2^-20 to 2^20."""
+"""Plot log2 error over the single-column-relevant input range, 2^-25 to 2^25."""
 
 from pathlib import Path
 
@@ -15,6 +15,8 @@ import pandas as pd
 RESULTS_DIR = Path(__file__).resolve().parent
 AREA_SIZE = 2**23
 FLOOR = 2.0**-20
+INPUT_EXPONENT_MIN = -25
+INPUT_EXPONENT_MAX = 25
 
 STYLES = {
     "SLEEF u35": (0, (7, 2)),
@@ -109,7 +111,10 @@ def load_aie_log2():
 def ordered_positive_areas(frame):
     return (
         frame.loc[
-            frame["sign"].eq(0) & frame["unbiased_exponent"].between(-20, 20)
+            frame["sign"].eq(0)
+            & frame["unbiased_exponent"].between(
+                INPUT_EXPONENT_MIN, INPUT_EXPONENT_MAX
+            )
         ]
         .sort_values("exponent_bits")
         .reset_index(drop=True)
@@ -185,8 +190,7 @@ def main():
     first = ordered_positive_areas(groups[0][1])
     x = np.arange(len(first))
 
-    fig, ax = plt.subplots(figsize=(6.0, 4.8))
-    ax.set_box_aspect(2 / 3)
+    fig, ax = plt.subplots(figsize=(5.25, 3.5))
     for (implementation, library, variant, platform), frame in groups:
         plot_data = ordered_positive_areas(frame)
         if len(plot_data) != len(first):
@@ -211,7 +215,7 @@ def main():
     tick_positions = np.flatnonzero(
         (first["exponent_bits"].to_numpy() != 0)
         & (first["exponent_bits"].to_numpy() != 255)
-        & (first["unbiased_exponent"].to_numpy() % 10 == 0)
+        & (first["unbiased_exponent"].to_numpy() % 5 == 0)
     )
     ax.set_yscale("log", base=10)
     ax.set_ylim(bottom=1.0e-4)
@@ -223,24 +227,23 @@ def main():
     ax.grid(axis="y", which="both", alpha=0.3, linewidth=0.8)
     ax.tick_params(axis="both", which="major", labelsize=8.5, width=1.0, length=4)
     ax.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.17),
-        ncol=3,
-        columnspacing=1.0,
-        handlelength=3.0,
-        handletextpad=0.7,
-        labelspacing=0.45,
-        borderpad=0.45,
-        framealpha=0.94,
+        loc="lower right",
+        ncol=1,
+        fontsize=8.5,
+        columnspacing=0.8,
+        handlelength=2.4,
+        handletextpad=0.5,
+        labelspacing=0.3,
+        borderpad=0.3,
+        framealpha=0.55,
         edgecolor="#888888",
     )
-    ax.set_xlabel("Input")
-    ax.set_ylabel("Average ULP error")
-    ax.set_title("Logarithm Accuracy (ULP)")
-    fig.subplots_adjust(left=0.12, right=0.98, bottom=0.25, top=0.90)
+    ax.set_xlabel("Input", fontweight="bold")
+    ax.set_ylabel("Average ULP error", fontweight="bold")
+    fig.subplots_adjust(left=0.16, right=0.97, bottom=0.19, top=0.98)
 
     for extension in ("png", "pdf"):
-        fig.savefig(RESULTS_DIR / f"error_by_input_area_log2.{extension}", bbox_inches="tight")
+        fig.savefig(RESULTS_DIR / f"error_by_input_area_log2.{extension}")
 
 
 if __name__ == "__main__":

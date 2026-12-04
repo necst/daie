@@ -1,0 +1,112 @@
+Image size:   1024 x 1024
+Padded size:  512 x 512 x 4 (1048576 px)
+Padding:      0
+Repetitions:  100
+INPUT_METADATA mode=dense seed=42 generator=xorshift32-low8-v1 pixels=1048576 ref_fnv1a64=949c3c7291be5fa7 image_fnv1a64=9feec216dcbc0ae1 occupied_joint_bins=65536 active_joint_groups8=8192
+Loading xclbin: /pub/scratch/gsorrentino/DAIE/xclbins/1+1scalarmath/overlay_hw.xclbin
+[Rep 0] upload=467475 ns | kernel=3.62029e+06 ns | download=686864 ns | total=4.77463e+06 ns
+[Rep 1] upload=360397 ns | kernel=3.62032e+06 ns | download=532855 ns | total=4.51358e+06 ns
+[Rep 2] upload=364156 ns | kernel=3.60233e+06 ns | download=471525 ns | total=4.43802e+06 ns
+[Rep 3] upload=355497 ns | kernel=3.58215e+06 ns | download=39289 ns | total=3.97694e+06 ns
+[Rep 4] upload=355967 ns | kernel=3.58108e+06 ns | download=39759 ns | total=3.97681e+06 ns
+[Rep 5] upload=355407 ns | kernel=3.58179e+06 ns | download=38999 ns | total=3.9762e+06 ns
+[Rep 6] upload=350317 ns | kernel=3.58155e+06 ns | download=43189 ns | total=3.97506e+06 ns
+[Rep 7] upload=352077 ns | kernel=3.58388e+06 ns | download=41969 ns | total=3.97793e+06 ns
+[Rep 8] upload=389146 ns | kernel=3.58321e+06 ns | download=38140 ns | total=4.0105e+06 ns
+[Rep 9] upload=387176 ns | kernel=3.58385e+06 ns | download=43080 ns | total=4.01411e+06 ns
+[Rep 10] upload=387216 ns | kernel=3.58216e+06 ns | download=42879 ns | total=4.01226e+06 ns
+[Rep 11] upload=387236 ns | kernel=3.58375e+06 ns | download=42970 ns | total=4.01396e+06 ns
+[Rep 12] upload=388986 ns | kernel=3.58453e+06 ns | download=42829 ns | total=4.01635e+06 ns
+[Rep 13] upload=386406 ns | kernel=3.58472e+06 ns | download=42390 ns | total=4.01352e+06 ns
+[Rep 14] upload=389806 ns | kernel=3.58301e+06 ns | download=42610 ns | total=4.01543e+06 ns
+[Rep 15] upload=410136 ns | kernel=3.58418e+06 ns | download=42620 ns | total=4.03694e+06 ns
+[Rep 16] upload=392696 ns | kernel=3.58501e+06 ns | download=42429 ns | total=4.02014e+06 ns
+[Rep 17] upload=388876 ns | kernel=3.58369e+06 ns | download=42770 ns | total=4.01534e+06 ns
+[Rep 18] upload=385206 ns | kernel=3.58698e+06 ns | download=43180 ns | total=4.01537e+06 ns
+[Rep 19] upload=393316 ns | kernel=3.58638e+06 ns | download=49579 ns | total=4.02928e+06 ns
+[Rep 20] upload=408906 ns | kernel=3.58433e+06 ns | download=583214 ns | total=4.57645e+06 ns
+[Rep 21] upload=387226 ns | kernel=3.58825e+06 ns | download=892161 ns | total=4.86764e+06 ns
+[Rep 22] upload=389696 ns | kernel=3.5857e+06 ns | download=42490 ns | total=4.01789e+06 ns
+[Rep 23] upload=398256 ns | kernel=3.58359e+06 ns | download=42710 ns | total=4.02456e+06 ns
+[Rep 24] upload=404696 ns | kernel=3.58232e+06 ns | download=47300 ns | total=4.03432e+06 ns
+[Rep 25] upload=391436 ns | kernel=3.58498e+06 ns | download=42659 ns | total=4.01907e+06 ns
+[Rep 26] upload=379126 ns | kernel=3.58477e+06 ns | download=42570 ns | total=4.00647e+06 ns
+[Rep 27] upload=391906 ns | kernel=3.58395e+06 ns | download=42529 ns | total=4.01839e+06 ns
+[Rep 28] upload=387626 ns | kernel=3.584e+06 ns | download=42210 ns | total=4.01384e+06 ns
+[Rep 29] upload=372656 ns | kernel=3.58565e+06 ns | download=56000 ns | total=4.01431e+06 ns
+[Rep 30] upload=417685 ns | kernel=3.58297e+06 ns | download=47840 ns | total=4.0485e+06 ns
+[Rep 31] upload=388666 ns | kernel=3.58359e+06 ns | download=42569 ns | total=4.01483e+06 ns
+[Rep 32] upload=382517 ns | kernel=3.58214e+06 ns | download=42639 ns | total=4.0073e+06 ns
+[Rep 33] upload=388056 ns | kernel=3.58517e+06 ns | download=43280 ns | total=4.01651e+06 ns
+[Rep 34] upload=388226 ns | kernel=3.58289e+06 ns | download=42389 ns | total=4.01351e+06 ns
+[Rep 35] upload=395306 ns | kernel=3.58314e+06 ns | download=166569 ns | total=4.14502e+06 ns
+[Rep 36] upload=462315 ns | kernel=3.61687e+06 ns | download=56810 ns | total=4.136e+06 ns
+[Rep 37] upload=406415 ns | kernel=3.59488e+06 ns | download=54609 ns | total=4.0559e+06 ns
+[Rep 38] upload=408405 ns | kernel=3.58926e+06 ns | download=48260 ns | total=4.04593e+06 ns
+[Rep 39] upload=403406 ns | kernel=3.58589e+06 ns | download=47259 ns | total=4.03656e+06 ns
+[Rep 40] upload=402546 ns | kernel=3.58422e+06 ns | download=47190 ns | total=4.03396e+06 ns
+[Rep 41] upload=403476 ns | kernel=3.58415e+06 ns | download=47160 ns | total=4.03479e+06 ns
+[Rep 42] upload=402296 ns | kernel=3.58405e+06 ns | download=47349 ns | total=4.0337e+06 ns
+[Rep 43] upload=402166 ns | kernel=3.58478e+06 ns | download=47860 ns | total=4.03481e+06 ns
+[Rep 44] upload=402406 ns | kernel=3.58417e+06 ns | download=69179 ns | total=4.05576e+06 ns
+[Rep 45] upload=403286 ns | kernel=3.58358e+06 ns | download=69489 ns | total=4.05636e+06 ns
+[Rep 46] upload=393296 ns | kernel=3.58501e+06 ns | download=69149 ns | total=4.04746e+06 ns
+[Rep 47] upload=411386 ns | kernel=3.58372e+06 ns | download=69020 ns | total=4.06413e+06 ns
+[Rep 48] upload=397825 ns | kernel=3.58414e+06 ns | download=69089 ns | total=4.05105e+06 ns
+[Rep 49] upload=412535 ns | kernel=3.58282e+06 ns | download=68889 ns | total=4.06424e+06 ns
+[Rep 50] upload=408416 ns | kernel=3.58787e+06 ns | download=69039 ns | total=4.06533e+06 ns
+[Rep 51] upload=434515 ns | kernel=3.58454e+06 ns | download=69650 ns | total=4.08871e+06 ns
+[Rep 52] upload=419615 ns | kernel=3.58958e+06 ns | download=77979 ns | total=4.08717e+06 ns
+[Rep 53] upload=453985 ns | kernel=3.58715e+06 ns | download=78299 ns | total=4.11944e+06 ns
+[Rep 54] upload=463716 ns | kernel=3.58634e+06 ns | download=78319 ns | total=4.12838e+06 ns
+[Rep 55] upload=427966 ns | kernel=3.58527e+06 ns | download=77950 ns | total=4.09119e+06 ns
+[Rep 56] upload=433036 ns | kernel=3.58465e+06 ns | download=81319 ns | total=4.09901e+06 ns
+[Rep 57] upload=433686 ns | kernel=3.58495e+06 ns | download=79869 ns | total=4.09851e+06 ns
+[Rep 58] upload=419626 ns | kernel=3.59412e+06 ns | download=81929 ns | total=4.09568e+06 ns
+[Rep 59] upload=429295 ns | kernel=3.5862e+06 ns | download=80969 ns | total=4.09647e+06 ns
+[Rep 60] upload=432896 ns | kernel=3.58702e+06 ns | download=80259 ns | total=4.10018e+06 ns
+[Rep 61] upload=415096 ns | kernel=3.58717e+06 ns | download=81719 ns | total=4.08399e+06 ns
+[Rep 62] upload=432806 ns | kernel=3.58647e+06 ns | download=80860 ns | total=4.10014e+06 ns
+[Rep 63] upload=424066 ns | kernel=3.58633e+06 ns | download=80239 ns | total=4.09064e+06 ns
+[Rep 64] upload=439506 ns | kernel=3.58716e+06 ns | download=82209 ns | total=4.10888e+06 ns
+[Rep 65] upload=432556 ns | kernel=3.58665e+06 ns | download=80839 ns | total=4.10005e+06 ns
+[Rep 66] upload=432446 ns | kernel=3.58549e+06 ns | download=79380 ns | total=4.09732e+06 ns
+[Rep 67] upload=434015 ns | kernel=3.59047e+06 ns | download=79709 ns | total=4.1042e+06 ns
+[Rep 68] upload=433406 ns | kernel=3.58572e+06 ns | download=80739 ns | total=4.09987e+06 ns
+[Rep 69] upload=453425 ns | kernel=3.58605e+06 ns | download=80420 ns | total=4.1199e+06 ns
+[Rep 70] upload=461896 ns | kernel=3.58517e+06 ns | download=81009 ns | total=4.12808e+06 ns
+[Rep 71] upload=432466 ns | kernel=3.58826e+06 ns | download=80999 ns | total=4.10173e+06 ns
+[Rep 72] upload=432565 ns | kernel=3.58458e+06 ns | download=79550 ns | total=4.0967e+06 ns
+[Rep 73] upload=431336 ns | kernel=3.58522e+06 ns | download=79999 ns | total=4.09656e+06 ns
+[Rep 74] upload=429416 ns | kernel=3.58529e+06 ns | download=79709 ns | total=4.09442e+06 ns
+[Rep 75] upload=429495 ns | kernel=3.5876e+06 ns | download=81639 ns | total=4.09873e+06 ns
+[Rep 76] upload=433065 ns | kernel=3.58655e+06 ns | download=81169 ns | total=4.10079e+06 ns
+[Rep 77] upload=456156 ns | kernel=3.58832e+06 ns | download=81479 ns | total=4.12596e+06 ns
+[Rep 78] upload=435095 ns | kernel=3.58825e+06 ns | download=80429 ns | total=4.10378e+06 ns
+[Rep 79] upload=443036 ns | kernel=3.59275e+06 ns | download=81719 ns | total=4.11751e+06 ns
+[Rep 80] upload=432246 ns | kernel=3.58584e+06 ns | download=80699 ns | total=4.09879e+06 ns
+[Rep 81] upload=433535 ns | kernel=3.58511e+06 ns | download=79570 ns | total=4.09822e+06 ns
+[Rep 82] upload=430935 ns | kernel=3.58579e+06 ns | download=81319 ns | total=4.09805e+06 ns
+[Rep 83] upload=433796 ns | kernel=3.5843e+06 ns | download=79569 ns | total=4.09767e+06 ns
+[Rep 84] upload=429385 ns | kernel=3.58514e+06 ns | download=80089 ns | total=4.09462e+06 ns
+[Rep 85] upload=431515 ns | kernel=3.58588e+06 ns | download=81239 ns | total=4.09864e+06 ns
+[Rep 86] upload=441016 ns | kernel=3.5857e+06 ns | download=81289 ns | total=4.10801e+06 ns
+[Rep 87] upload=417226 ns | kernel=3.58725e+06 ns | download=80439 ns | total=4.08492e+06 ns
+[Rep 88] upload=437615 ns | kernel=3.59296e+06 ns | download=80979 ns | total=4.11155e+06 ns
+[Rep 89] upload=432436 ns | kernel=3.58762e+06 ns | download=80949 ns | total=4.10101e+06 ns
+[Rep 90] upload=416626 ns | kernel=3.58685e+06 ns | download=80909 ns | total=4.08439e+06 ns
+[Rep 91] upload=431276 ns | kernel=3.5871e+06 ns | download=81829 ns | total=4.10021e+06 ns
+[Rep 92] upload=430686 ns | kernel=3.58636e+06 ns | download=81079 ns | total=4.09813e+06 ns
+[Rep 93] upload=414396 ns | kernel=3.58627e+06 ns | download=80980 ns | total=4.08165e+06 ns
+[Rep 94] upload=434636 ns | kernel=3.5855e+06 ns | download=80579 ns | total=4.10072e+06 ns
+[Rep 95] upload=440326 ns | kernel=3.58662e+06 ns | download=80259 ns | total=4.10721e+06 ns
+[Rep 96] upload=430506 ns | kernel=3.58431e+06 ns | download=79310 ns | total=4.09413e+06 ns
+[Rep 97] upload=430425 ns | kernel=3.58532e+06 ns | download=79379 ns | total=4.09513e+06 ns
+[Rep 98] upload=419206 ns | kernel=3.58462e+06 ns | download=78569 ns | total=4.0824e+06 ns
+[Rep 99] upload=411686 ns | kernel=3.58426e+06 ns | download=78539 ns | total=4.07449e+06 ns
+
+CPU result: 0.0423994
+AIE result: 0.0454769
+Diff:       0.00307751
+
+Results saved to: /pub/scratch/gsorrentino/DAIE/reruns/sparse_dense_20261006_224459/1+1scalarmath_dense_1024.csv
