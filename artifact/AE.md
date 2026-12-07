@@ -2,7 +2,7 @@
 
 Use a GitHub account with read access to NECST/DAIE for the source, VCK5000 images, and Phoenix wheelhouse.
 
-The reference is the November 26 Downloads copy of DAIE_HPCA (11).pdf, also used by the CPU table runner. This inventory describes the measurements required for that revision. The commands below cover the CPU tables, AIE-1 accuracy and cycles, Phoenix primitives and applications, and VCK5000 mutual information.
+The commands below cover the CPU tables, AIE-1 accuracy and cycles, Phoenix primitives and applications, and VCK5000 mutual information. The CPU table runner uses the November 26 revision (`DAIE_HPCA (11).pdf`). The Phoenix comparison uses the December 3 revision (`DAIE_HPCA (13).pdf`).
 
 ```sh
 git clone --branch main https://github.com/NECST/DAIE.git
@@ -39,7 +39,7 @@ to `evidence/results/error_by_input_area_log2.pdf` and a matching PNG.
 
 ## Reproduce the AIE-ML environment and experiments
 
-Run the following commands from the artifact directory. The hardware target used here is an x86-64 Ubuntu 24.04 MiniPC with a Phoenix RyzenAI-npu1. It needs Python 3.12 with venv, GNU make, g++, Boost development headers, the amdxdna driver and the XRT installation under /opt/xilinx/xrt (including its headers and libraries). Use an available NPU for fresh measurements. XRT discovery alone can succeed while hardware-context creation fails.
+Run the following commands from the artifact directory. The hardware target is an x86-64 Ubuntu 24.04 MiniPC with a Phoenix Ryzen AI NPU1. It needs Python 3.12 with venv, GNU Make, CMake, g++, Boost development headers, the `amdxdna` driver and XRT under `/opt/xilinx/xrt` with its headers and libraries. Reserve the NPU for fresh measurements. See the [Porthos reproduction report](evidence/results/aieml/porthos-2026-12-07/README.md) for the hardware comparison with Table VII and Figures 5–6.
 
 ### Set up once
 
@@ -73,7 +73,7 @@ The [Phoenix preset reference](source/experiments/aieml/PRESETS.md) lists the wo
 REPEAT=100 WARMUP=5 ./runners/aieml.sh softmax-daie-unsafe prebuilt softmax-board review-env
 ~~~
 
-Compare `exp-sweep-board/exp-sweep/summary.csv` with `exp-sweep-reference/summary.csv`. Omit the length to run all eight sizes. For applications, inspect verification and average NPU latency in `softmax-board/measurements.log`. The preset reference covers the primitive accuracy host, LUT SoftMax and both DAIE variants of SoftMax and entropy. Use `fresh` to compile and then run the selected workload.
+Compare `exp-sweep-board/exp-sweep/summary.csv` with `exp-sweep-reference/summary.csv`. Omit the length to run all eight sizes. Archived mode needs Python with Matplotlib. If Matplotlib is installed only in the offline environment, run the archived command after `source review-env/bin/activate`. For applications, inspect verification and average NPU latency in `softmax-board/measurements.log`. The preset reference covers the primitive accuracy host, LUT SoftMax and both DAIE variants of SoftMax and entropy. Use `fresh` to compile and then run the selected workload.
 
 ## Phoenix primitives and applications
 
@@ -82,6 +82,8 @@ After setup, use a different output directory for each command.
 ~~~bash
 # All 65,536 BF16 encodings, seven DAIE primitives and host baseline rows.
 TEST=exhaustive WARMUP=0 REPEAT=1 ./runners/aieml.sh primitives prebuilt bf16-accuracy review-env
+# Rebuild the Table VII accuracy kernels with the archived exponential polynomials.
+TEST=exhaustive WARMUP=0 REPEAT=1 ./runners/aieml.sh primitives fresh-paper bf16-accuracy-build review-env
 # Dependent-vector timing. Choose distinct run directories when changing chain settings.
 TEST=chained ./runners/aieml.sh primitives prebuilt bf16-chain review-env
 # Existing summaries on any laptop, or regenerate hardware traces on Phoenix.
@@ -91,7 +93,9 @@ TEST=chained ./runners/aieml.sh primitives prebuilt bf16-chain review-env
 WARMUP=5 REPEAT=100 ./runners/aieml.sh applications fresh applications-board review-env
 ~~~
 
-The accuracy sweep writes `measurements/math3_error_details.csv` and `measurements/normal_ulp.csv`. The latter keeps normal BF16 inputs and normal rounded libm reference outputs, and counts nonnormal device outputs separately. Compare the older normal-input-only freeze under `evidence/results/aieml/math3-freeze-20261002/` using its original mask. For chained latency use `measurements/math3_results.csv`; divide average launch/wait time in µs by dependent iterations per element for one active tile (the default). The math3 default mode contains additional reference rows; use vendor/API measurements only for their corresponding operations.
+The accuracy sweep writes `measurements/math3_error_details.csv` and `measurements/normal_ulp.csv`. The latter keeps normal BF16 inputs and normal rounded libm reference outputs, and counts nonnormal device outputs separately. The exhaustive host reports full-domain errors for the unchecked and vendor variants. Use `normal_ulp.csv` for Table VII. For chained latency use `measurements/math3_results.csv` and divide average launch/wait time in µs by dependent iterations per element for one active tile (the default). The vendor comparison rows are `default,inv` and `default,exp_e`.
+
+`prebuilt` uses the original Table VII image. `fresh-paper` requires GNU Patch and restores the archived degree-six natural and base-10 exponential polynomials in the build directory. Read its output under `ivoted/measurements/`. `fresh` builds the current degree-two kernels for those functions.
 
 The cycle suite includes log2, natural log, log10, exp2, natural exp, exp10, and reciprocal, with checked and unchecked DAIE variants and the corresponding vendor reciprocal and LUT experiments. Each suite writes its own `summary.csv`, raw cycles, and numeric verification data on fresh runs. The original summaries remain under `evidence/results/aieml/cycles/`. Trace cycles and dependent-chain wall time measure different quantities. Use `cycles build` to compile without launching onto the NPU.
 

@@ -80,7 +80,7 @@ VCK5000 QDMA 202220\_1 platform. Board execution requires XRT
 development files and a VCK5000 accessible through XRT.
 
 AIE-ML experiments require Ubuntu~24.04, Python~3.12 with
-\texttt{venv}, GNU Make, G++, Boost headers, the \texttt{amdxdna}
+\texttt{venv}, GNU Make, CMake, G++, Boost headers, the \texttt{amdxdna}
 driver, and XRT. Download the
 \href{https://github.com/NECST/DAIE/releases/tag/ae-phoenix-wheelhouse}{offline
 Phoenix wheelhouse} and verify its SHA-256 using \texttt{AE.md}.
@@ -219,18 +219,19 @@ the supplied image on AIE-ML, or \texttt{fresh} to rebuild and run it.
   [prebuilt|fresh] OUT ENV N
 \end{verbatim}
 \endgroup
-Archived processing writes \texttt{summary.csv} to the output
-directory. Prebuilt execution writes the corresponding summary
-under \texttt{exp-sweep/}. Use these files to inspect cycle counts
-across input lengths.
+Archived processing requires Python with Matplotlib and writes
+\texttt{summary.csv} to the output directory. Prebuilt execution writes
+the corresponding summary under \texttt{exp-sweep/}. Use these files to
+inspect cycle counts across input lengths.
 
 \paragraph{AIE-ML primitives (Table~VII)}
 The accuracy sweep exercises all $2^{16}$ BF16 encodings. The sweep,
 dependent chain, and sampled cycle experiments cover checked and
 unchecked DAIE logarithm and exponential at bases 2, $e$, and 10,
 plus reciprocal. The cycle suite also exercises the vendor reciprocal
-and original LUT exponential. Select \texttt{fresh} to compile and run
-the accuracy or chain workload from source.
+and original LUT exponential. Replace \texttt{prebuilt} with
+\texttt{fresh-paper} to rebuild the Table~VII accuracy kernels. This
+mode uses GNU Patch to restore the archived exponential polynomials.
 \begingroup\footnotesize
 \begin{verbatim}
 TEST=exhaustive WARMUP=0 REPEAT=1 \
@@ -243,12 +244,15 @@ TEST=chained \
 \endgroup
 The accuracy runner retains per-input errors and reports mean and maximum
 ULP in \texttt{normal\_ulp.csv} for normal BF16 inputs with normal
-rounded reference outputs. The chain writes \texttt{math3\_results.csv}.
+rounded reference outputs. The prebuilt image reproduces the Table~VII
+accuracy entries. The accuracy and chain experiments use the archived
+degree-six base-$e$ and base-10 polynomials. The cycle suite uses the
+current degree-two versions. The chain writes \texttt{math3\_results.csv}.
 For one active tile, divide average launch time by the dependent
 iteration count for the amortized time per vector. The fresh cycle
 runner retains event traces and summaries for each suite. Archived mode
 copies the original summaries and needs no NPU. See \texttt{AE.md} for
-the archived input filters and timing provenance.
+the Porthos comparison and timing provenance.
 
 \paragraph{SoftMax and Shannon entropy (Figure~6)}
 Run the application suite on Phoenix to evaluate original MLIR-AIE
@@ -260,7 +264,8 @@ and records scalar libm reference times.
 \begin{verbatim}
 WARMUP=5 REPEAT=100 \
   ./runners/aieml.sh applications fresh APPS ENV
-./runners/cpu.sh [arm|avx512] fp32 applications CPU
+./runners/cpu.sh [arm|avx512] fp32 \
+  applications CPU --size 1048576
 \end{verbatim}
 \endgroup
 For a single SoftMax run, use \texttt{softmax} for the original

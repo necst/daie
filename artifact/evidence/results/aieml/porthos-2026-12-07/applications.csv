@@ -1,0 +1,16 @@
+mode,preset,workload,precision,vector_size,vectors_per_launch_or_trials,avg_npu_us,throughput_elements_per_s,speedup_vs_archived_cpu,speedup_vs_fresh_cpu,host_verification
+fresh,entropy-daie,entropy,bf16,4096,1024,7476.01,561035115.187,1.8326,1.8376,PASS
+fresh,entropy-daie-unsafe,entropy,bf16,4096,1024,4926.73,851336285.250,2.7808,2.7885,PASS
+fresh,softmax,softmax,bf16,4096,1024,9941.38,421903603.870,1.4004,1.4037,PASS
+fresh,softmax-daie,softmax,bf16,4096,1024,9246.29,453620206.838,1.5057,1.5093,PASS
+fresh,softmax-daie-streaming,softmax,bf16,4096,1024,6611.97,634350104.993,2.1056,2.1106,PASS
+fresh,softmax-daie-unsafe,softmax,bf16,4096,1024,6663.52,629442695.108,2.0893,2.0942,PASS
+prebuilt,entropy-daie,entropy,bf16,4096,1024,7539.87,556283322.499,1.8170,1.8221,PASS
+prebuilt,entropy-daie-unsafe,entropy,bf16,4096,1024,5016.47,836106628.838,2.7311,2.7386,PASS
+prebuilt,softmax,softmax,bf16,4096,1024,9893.99,423924412.764,1.4071,1.4105,PASS
+prebuilt,softmax-daie,softmax,bf16,4096,1024,9293.75,451303725.622,1.4980,1.5016,PASS
+prebuilt,softmax-daie-unsafe,softmax,bf16,4096,1024,6677.69,628107030.545,2.0849,2.0898,PASS
+archived,scalar log2f,entropy,fp32,1048576,1000,,306146810.753,,,
+archived,scalar expf,softmax,fp32,1048576,200,,301267560.846,,,
+fresh,scalar log2f,entropy,fp32,1048576,1000,,305305851.579,,,
+fresh,scalar expf,softmax,fp32,1048576,200,,300558374.053,,,

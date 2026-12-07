@@ -1,0 +1,66 @@
+--- a/AIEML_bf16/DAIE.c
++++ b/AIEML_bf16/DAIE.c
+@@ -529,8 +529,7 @@
+  * into the exponent (exact) so the wrapper steers subnormal/overflow outputs
+  * without perturbing r. (bfloat16's 7-bit mantissa is the ultimate precision
+- * floor.) Use the same degree-2 fit as exp2: if P(f) approximates 2^f,
+- * P(r*log2(base)) approximates base^r. Transform the coefficients once rather
+- * than rounding a scaled input at runtime. Coeffs from the degree-2 exp2 fit
+- * in Polynomials/exp_fit.ipynb, scaled by log2(base)^i. */
++ * floor, so this matches the other back-ends for consistency more than for
++ * measurable bf16 accuracy.) Coeffs from Polynomials/exp_fit.ipynb (base-e /
++ * base-10 direct fit, degree 6). */
+ #define DAIE_LOG2_E_HI    1.4453125f
+ #define DAIE_LOG2_E_LO    (-0.00262451171875f)
+@@ -544,7 +543,11 @@
+ DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
+ exp_e_finite_core(aie::vector<bfloat16, 32> x, aie::vector<int16_t, 32> k_bias) {
+-    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000836353724743f);
+-    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)1.0150361403130996f);
+-    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.49314789827436895f);
++    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.0000000009203065f);
++    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)1.000000026303844f);
++    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)0.49999989139419376f);
++    const auto c3 = aie::broadcast<bfloat16, 32>((bfloat16)0.1666646175061993f);
++    const auto c4 = aie::broadcast<bfloat16, 32>((bfloat16)0.04166889555438921f);
++    const auto c5 = aie::broadcast<bfloat16, 32>((bfloat16)0.00837151401165137f);
++    const auto c6 = aie::broadcast<bfloat16, 32>((bfloat16)0.0013794039464323738f);
+
+     // Native BF16 Cody-Waite: each split term is BF16-representable and the
+@@ -567,5 +570,9 @@
+
+     aie::accum<accfloat, 32> acc;
+-    aie::vector<bfloat16, 32> y = c2;
++    aie::vector<bfloat16, 32> y = c6;
++    acc.from_vector(c5); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c4); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c3); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c2); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+     acc.from_vector(c1); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+     acc.from_vector(c0); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+@@ -579,7 +586,11 @@
+ DAIE_ALWAYS_INLINE aie::vector<bfloat16, 32>
+ exp10_finite_core(aie::vector<bfloat16, 32> x, aie::vector<int16_t, 32> k_bias) {
+-    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000836353724743f);
+-    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)2.3372070855351557f);
+-    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)2.61461991004727f);
++    const auto c0 = aie::broadcast<bfloat16, 32>((bfloat16)1.000000000920275f);
++    const auto c1 = aie::broadcast<bfloat16, 32>((bfloat16)2.3025851535617226f);
++    const auto c2 = aie::broadcast<bfloat16, 32>((bfloat16)2.6509484794618423f);
++    const auto c3 = aie::broadcast<bfloat16, 32>((bfloat16)2.034653575843588f);
++    const auto c4 = aie::broadcast<bfloat16, 32>((bfloat16)1.1713177976927929f);
++    const auto c5 = aie::broadcast<bfloat16, 32>((bfloat16)0.5418542156088305f);
++    const auto c6 = aie::broadcast<bfloat16, 32>((bfloat16)0.20558242430158302f);
+
+     aie::accum<accfloat, 32> xm_acc = aie::mul(
+@@ -600,5 +611,9 @@
+
+     aie::accum<accfloat, 32> acc;
+-    aie::vector<bfloat16, 32> y = c2;
++    aie::vector<bfloat16, 32> y = c6;
++    acc.from_vector(c5); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c4); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c3); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
++    acc.from_vector(c2); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+     acc.from_vector(c1); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();
+     acc.from_vector(c0); acc = aie::mac(acc, y, r); y = acc.to_vector<bfloat16>();

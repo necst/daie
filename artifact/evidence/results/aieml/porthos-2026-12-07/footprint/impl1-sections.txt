@@ -1,0 +1,6 @@
+core_0_2.elf  :
+section          size   addr
+.text            3344      0
+.comment          197      0
+.stack_sizes        5      0
+Total            3546

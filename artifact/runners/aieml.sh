@@ -108,7 +108,10 @@ case "${1:-}" in
       fi
       exit
     fi
-    [[ $2 == build || $2 == fresh ]] || usage
+    case "$1:$2" in
+      primitives:fresh-paper|*:build|*:fresh) ;;
+      *) usage ;;
+    esac
     activate "$4"
     mkdir -- "$3"
     cp -R "$src/ivoted" "$src/mlir-aie" "$src/AIEML_bf16" "$3/"
@@ -116,9 +119,12 @@ case "${1:-}" in
     export MLIR_AIE_PATH="$PWD/mlir-aie" LLVM_AIE_ROOT="$PEANO_INSTALL_DIR" NPU2=0
     export LIBRARY_PATH="$PEANO_INSTALL_DIR/lib/aie2-none-unknown-elf:${LIBRARY_PATH:-}"
     if [[ $1 == primitives ]]; then
+      if [[ $2 == fresh-paper ]]; then
+        patch --batch --forward --fuzz=0 -p1 < "$src/ivoted/table-vii-polynomials.patch"
+      fi
       cd ivoted
       make all math3_test.exe > build.log 2>&1
-      if [[ $2 == fresh ]]; then
+      if [[ $2 != build ]]; then
         run_primitives "$PWD/math3_test.exe" "$PWD/build/final_daie.xclbin" "$PWD/build/insts_daie.bin" "$PWD/measurements"
       fi
     else
