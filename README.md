@@ -210,3 +210,20 @@ scratch directory.
 
 DAIE source code is available under the [MIT License](LICENSE).
 Bundled third-party code is covered by the license notices included with it.
+
+
+## Paper Citation
+
+If you find this repository useful, please use the following citation:
+
+```latex
+@inproceedings{daie2027brunetta,
+  title = {DAIE: A Vectorized Math Library for XDNA},
+  author = {Brunetta, Giacomo and Sorrentino, Giuseppe and Santambrogio, Francesco and Conficconi, Davide},
+  booktitle = {2027 IEEE International Symposium on High Performance Computer Architecture (HPCA)},
+  pages = {1-12},
+  year = {2027},
+  organization = {IEEE}
+}
+```
+
