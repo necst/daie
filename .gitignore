@@ -39,3 +39,4 @@ use_case/**/libadf.a
 use_case/**/host_overlay.exe
 use_case/**/pl_sample_count*
 use_case/**/ISS_RPC_SERVER_PORT
+artifact/.venv/

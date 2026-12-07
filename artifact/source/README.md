@@ -27,7 +27,73 @@ Optional libraries:
 - Apple Accelerate/vForce: used automatically by `arm fp32` builds on macOS;
   it is part of the operating system and needs no separate package install.
 
-The scripts auto-detect common install locations and also honor:
+The fp32 harness builds and runs without SLEEF or Highway; when either is
+missing, its comparison candidates are skipped with a warning. See
+[Optional Comparison Libraries](#optional-comparison-libraries) for setup
+instructions.
+
+## Optional Comparison Libraries
+
+The commands below are for Linux and use local prefixes, so they do not
+require administrator access. Install Git, CMake, and a C/C++ toolchain first.
+
+### SLEEF
+
+SLEEF needs both its header and library. Build and install it into a local
+prefix:
+
+```sh
+mkdir -p "$HOME/src"
+git clone --depth 1 https://github.com/shibatch/sleef.git "$HOME/src/sleef"
+cmake -S "$HOME/src/sleef" -B "$HOME/src/sleef/build" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local/daie-deps/sleef" \
+  -DCMAKE_INSTALL_LIBDIR=lib
+cmake --build "$HOME/src/sleef/build" --parallel
+cmake --install "$HOME/src/sleef/build"
+export SLEEF_ROOT="$HOME/.local/daie-deps/sleef"
+```
+
+The prefix must contain `include/sleef.h` and `lib/libsleef`. The harness uses
+`SLEEF_ROOT` for the include path, link path, and runtime library path.
+
+### Google Highway
+
+The harness compiles Highway's wrapper directly against its headers; it does
+not need to build or link a Highway library. A source checkout is sufficient:
+
+```sh
+mkdir -p "$HOME/src"
+git clone --depth 1 https://github.com/google/highway.git "$HOME/src/highway"
+export HIGHWAY_ROOT="$HOME/src/highway"
+```
+
+`HIGHWAY_ROOT` should be the directory containing `hwy/highway.h`. For a
+package-managed installation, set it to the install prefix containing that
+header, or leave it unset if the headers are in a detected system or active
+Conda prefix.
+
+### Run with the libraries
+
+Set the variables in the same shell in which you run the harness (or add them
+to your shell profile). The same optional-library setup applies to Arm NEON
+and x86 AVX-512 FP32 runs. Build/install SLEEF on the target architecture
+where you will measure.
+
+```sh
+# Arm NEON smoke test
+./test_cpu.sh arm fp32 --function log2 --sample-count 1048576
+
+# x86 AVX-512 smoke test (requires AVX-512F and FMA)
+./test_cpu.sh avx512 fp32 --function log2 --sample-count 1048576
+```
+
+These are sampled smoke tests, not exhaustive paper table runs. For the full
+x86 example, candidate mapping, output checks and archived comparison path,
+see [`artifact/README.md`](../README.md#run-the-x86-candidates-locally).
+
+The scripts auto-detect common install locations and the active Conda prefix.
+Their explicit overrides are:
 
 ```sh
 export SLEEF_ROOT=/path/to/sleef-or-sleef-build
